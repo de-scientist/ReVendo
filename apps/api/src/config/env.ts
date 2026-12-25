@@ -36,8 +36,12 @@ const EnvSchema = z
     DARAJA_B2C_ENABLED: BoolString.default(false),
   })
   .superRefine((env, ctx) => {
-    if (env.DATABASE_URL.includes('://') === false) {
-      ctx.addIssue({ code: 'custom', message: 'DATABASE_URL looks malformed', path: ['DATABASE_URL'] });
+    if (!/^postgres(ql)?:\/\//i.test(env.DATABASE_URL)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'DATABASE_URL must be a valid postgresql:// connection string',
+        path: ['DATABASE_URL'],
+      });
     }
     // Production must never start with live payments unless every gate is satisfied.
     if (env.NODE_ENV === 'production') {

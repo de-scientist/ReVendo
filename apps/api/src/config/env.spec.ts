@@ -1,7 +1,7 @@
 import { loadEnv, redactedEnv, resolveCorsOrigins } from './env';
 
 const BASE = {
-  DATABASE_URL: 'mysql://revendo:revendo_local_only@localhost:3306/revendo',
+  DATABASE_URL: 'postgresql://revendo:revendo_local_only@localhost:5432/revendo',
   SESSION_SECRET: 'a'.repeat(32),
 };
 
@@ -31,14 +31,20 @@ describe('loadEnv', () => {
     ).toThrow(/DARAJA/);
   });
 
-  it('never includes secret values in validation errors', () => {
+  it('rejects non-PostgreSQL or malformed DATABASE_URL without leaking its value', () => {
     const secret = `super-secret-${Date.now()}`;
+    let message = '';
     try {
-      loadEnv({ DATABASE_URL: 'mysql://x', SESSION_SECRET: 'short' } as NodeJS.ProcessEnv);
+      loadEnv({
+        DATABASE_URL: `mysql://revendo:${secret}@localhost:3306/revendo`,
+        SESSION_SECRET: 'short',
+      } as NodeJS.ProcessEnv);
     } catch (err) {
-      expect((err as Error).message).not.toContain(secret);
-      expect((err as Error).message).not.toContain('mysql://x');
+      message = (err as Error).message;
     }
+    expect(message).toMatch(/DATABASE_URL/);
+    expect(message).not.toContain(secret);
+    expect(message).not.toContain('mysql://');
   });
 });
 
