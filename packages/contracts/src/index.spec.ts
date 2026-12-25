@@ -5,6 +5,7 @@ import {
   MinorUnitsSchema,
   PaginationInputSchema,
   PositiveMinorUnitsSchema,
+  ReadinessResponseSchema,
   bigIntToMinorUnits,
   formatKes,
   normalizeKenyaPhone,
@@ -106,6 +107,28 @@ describe('ApiErrorSchema + HealthResponseSchema', () => {
         service: 'revendo-api',
         version: '0.1.0',
         timestamp: new Date().toISOString(),
+      }).success,
+    ).toBe(true);
+  });
+
+  it('accepts healthy and unhealthy readiness payloads', () => {
+    expect(
+      ReadinessResponseSchema.safeParse({
+        status: 'ok',
+        service: 'revendo-api',
+        version: '0.1.0',
+        timestamp: new Date().toISOString(),
+        checks: { application: 'ok', database: 'ok' },
+      }).success,
+    ).toBe(true);
+
+    expect(
+      ReadinessResponseSchema.safeParse({
+        status: 'error',
+        service: 'revendo-api',
+        version: '0.1.0',
+        timestamp: new Date().toISOString(),
+        checks: { application: 'ok', database: 'error' },
       }).success,
     ).toBe(true);
   });
