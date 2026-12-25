@@ -9,8 +9,8 @@ Kenya-first marketplace scaffold for pre-loved and unused goods. Currency: KES. 
 - `apps/web` — Next.js App Router + TypeScript storefront shell.
 - `apps/api` — NestJS API shell, versioned API prefix, health endpoint.
 - `packages/contracts` — shared Zod contracts for KES, integer minor-unit strings, and Kenyan E.164 phone numbers.
-- `prisma` — MySQL Prisma bootstrap schema.
-- `docker-compose.yml` — local MySQL 8.4, Redis 7, optional MailHog profile.
+- `prisma` — PostgreSQL Prisma bootstrap schema.
+- `docker-compose.yml` — local PostgreSQL 16, Redis 7, optional MailHog profile.
 - `.github/workflows/ci.yml` — starter CI validation workflow.
 - `docs/PHASE-1.md` — setup and safety notes.
 

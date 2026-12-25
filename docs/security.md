@@ -15,12 +15,12 @@ Implemented in scaffold; hardened in later phases with auth, RBAC, and provider 
   interpolation in Phase 1.
 - **Auth boundary (documented):** NestJS will own sessions; cookies HTTP-only,
   `Secure` in production, `SameSite=Lax`; mutations need CSRF protection (Phase 2).
-  No tokens in `localStorage`. Web calls API server-side; browser never touches MySQL.
+  No tokens in `localStorage`. Web calls API server-side; browser never touches PostgreSQL.
 - **Uploads (reserved):** Cloudinary secrets stay server-side; Phase 3 uses signed
   uploads with MIME/size validation.
 - **Webhooks (reserved):** provider callbacks must use the provider's real verification
   + reconciliation (see `docs/payments-and-settlement.md`). No generic-signature invention.
-- **Backups/recovery:** managed MySQL PITR + daily encrypted backups are a deployment
+- **Backups/recovery:** managed PostgreSQL PITR + daily encrypted backups are a deployment
   requirement (Phase 7 checklist); local Compose volumes are not a backup strategy.
 - **Dependencies:** `npm audit` level moderate via `.npmrc`; CI installs from lockfile.
 - **Compliance:** Kenyan Data Protection Act / ODPC obligations, consumer-protection and

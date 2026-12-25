@@ -5,7 +5,7 @@
  * - Only import this module from Server Components, Server Actions, or Route Handlers.
  * - Never import it from Client Components — it carries no secrets itself, but
  *   keeps the base-URL + cookie-forwarding discipline in one audited place.
- * - Browser code must never call Prisma/MySQL directly or read session cookies
+ * - Browser code must never call Prisma/PostgreSQL directly or read session cookies
  *   beyond what the server explicitly exposes.
  * - Auth cookies are HTTP-only; the browser never sees session identifiers.
  */

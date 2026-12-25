@@ -5,7 +5,7 @@ Fill from execution evidence only. A criterion without evidence is NOT VERIFIED.
 ## Scope guard
 
 Phase 1 delivers foundation only: workspaces, landing shell, health endpoint, shared
-contracts, Prisma/MySQL baseline, Docker Compose, env template, security docs, CI.
+contracts, Prisma/PostgreSQL baseline (transitioned from MySQL in Phase 1.1), Docker Compose, env template, security docs, CI.
 No auth flows, catalog CRUD, cart/checkout, payments, ledger, payouts, refunds/disputes,
 reviews, admin, or hosting claims.
 
@@ -19,7 +19,7 @@ reviews, admin, or hosting claims.
 - [ ] `npm run test` passes (contracts + api suites, real assertions).
 - [ ] `npm run build` passes (web + api).
 - [ ] `npm run db:generate` + `prisma validate` pass.
-- [ ] Migration SQL reviewed; applied against local MySQL where Docker is available.
+- [ ] Migration SQL reviewed; applied against local PostgreSQL where Docker or local PostgreSQL is available.
 - [ ] Web landing renders; API `/api/v1/health` returns documented envelope.
 - [ ] `.env.example` has placeholders only; payment/payout flags default false.
 - [ ] CI workflow reviewed and matches local scripts.

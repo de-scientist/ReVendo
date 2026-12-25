@@ -2,7 +2,7 @@
 
 ## Scope
 
-This scaffold establishes a Next.js App Router web app, NestJS API, shared Zod contracts, Prisma/MySQL bootstrap, local MySQL/Redis infrastructure, environment template, and CI starter. It is not a complete marketplace implementation.
+This scaffold establishes a Next.js App Router web app, NestJS API, shared Zod contracts, Prisma/PostgreSQL bootstrap, local PostgreSQL/Redis infrastructure, environment template, and CI starter. It is not a complete marketplace implementation.
 
 ## Local setup (Windows PowerShell)
 
@@ -10,7 +10,7 @@ This scaffold establishes a Next.js App Router web app, NestJS API, shared Zod c
 2. Install Node.js 22+ with npm 10+, Docker Desktop, and Git.
 3. Copy `.env.example` to `.env`; replace `SESSION_SECRET` with a long random value. Keep all real credentials out of Git.
 4. Run `npm install`.
-5. Run `docker compose up -d mysql redis`.
+5. Run `docker compose up -d postgres redis`.
 6. Run `npm run db:generate` and `npm run db:migrate` only after reviewing the initial schema.
 7. Run `npm run dev:api` and `npm run dev:web` in separate terminals.
 
@@ -29,10 +29,10 @@ MailHog (optional): `docker compose --profile mail up -d`; UI at http://localhos
 ## Architecture decisions
 
 - Browser-facing auth/session ownership belongs to the NestJS API; planned cookies are HTTP-only, Secure in production, SameSite=Lax, and mutations require CSRF protection.
-- The web application must call the API over HTTP; it must not connect directly to MySQL.
+- The web application must call the API over HTTP; it must not connect directly to PostgreSQL.
 - Amounts are integer minor units and must serialize as strings at JSON boundaries.
 - Do not hold a database transaction open across a payment-provider network call.
-- Domain schema and migrations will be introduced in reviewed, incremental steps. MySQL does not support every PostgreSQL constraint pattern, so uniqueness/integrity rules must be implemented using MySQL-compatible schema and transaction patterns.
+- Domain schema and migrations will be introduced in reviewed, incremental steps using PostgreSQL-compatible schema and transaction patterns.
 
 ## Not yet implemented
 

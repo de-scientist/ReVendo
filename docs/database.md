@@ -11,17 +11,16 @@ They are introduced incrementally with reviewed migrations (see `docs/architectu
 
 ## Conventions
 
-- Engine InnoDB, charset `utf8mb4`, all timestamps `DateTime(3)` treated as UTC.
+- PostgreSQL 16+, UTF-8 encoding, all timestamps `TIMESTAMP(3)` treated as UTC.
 - IDs `cuid()` `VARCHAR(30)`; opaque and non-sequential.
 - Money: `BIGINT` minor units + `currency CHAR(3) DEFAULT 'KES'`. App enforces KES-only
   in Phase 1 (`CurrencySchema`). No floats anywhere in the money path.
 - Product archive via `status = ARCHIVED`; no hard delete after a sale. Images cascade
   with their product (cleanup scope); everything else uses `Restrict`/`SetNull` so
   financial and audit history cannot vanish via cascade.
-- MySQL-compatible only: plain unique constraints + indexes. No PostgreSQL partial
-  indexes. "One primary image per product" is enforced in service logic (Phase 3),
-  not via a partial unique index.
-- Full-text search boots with `@@fulltext([title, description])` (MySQL 8).
+- Plain unique constraints + indexes in the foundation baseline. Partial unique indexes
+  (e.g., one primary image per product) and PostgreSQL `tsvector` + GIN full-text search
+  indexes are deferred to the Catalog phase.
 
 ## Key indexes
 
@@ -37,8 +36,11 @@ They are introduced incrementally with reviewed migrations (see `docs/architectu
 ## Migration workflow
 
 1. Edit `prisma/schema.prisma`.
-2. Review SQL: `npx prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script` (no DB needed) or `npm run db:migrate` against local MySQL.
-3. Commit `prisma/migrations/<name>/migration.sql` — never edit a merged migration.
-4. `npm run db:generate` + `npx prisma validate`.
+2. Review SQL: `npx prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script` (no DB needed) or `npm run db:migrate` against local PostgreSQL.
+3. Inspect migration status: `npx prisma migrate status --schema prisma/schema.prisma`.
+4. Commit `prisma/migrations/<name>/migration.sql` — never edit an already-applied migration.
+5. `npm run db:generate` + `npx prisma validate --schema prisma/schema.prisma`.
+
+**Phase 1.1 transition note:** The initial MySQL baseline (`20251012000000_phase1_foundation`) was confirmed unapplied (no live MySQL database or data existed) and was replaced in-place with a PostgreSQL-compatible baseline. Never reset or drop persistent PostgreSQL volumes (`revendo_postgres_data`) in shared or production-like environments.
 
 Seed (`apps/api/prisma/seed.ts`) stays empty in Phase 1: no fake users, secrets, or transactions.

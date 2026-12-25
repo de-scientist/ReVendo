@@ -10,12 +10,12 @@ TypeScript monorepo, modular-monolith backend.
   CORS, rate limits, and every business transaction.
 - `packages/contracts` — shared Zod schemas (KES money, Kenyan E.164 phones, pagination,
   error + health envelopes). Imported by web; mirrored by API DTOs.
-- `prisma/schema.prisma` — single MySQL schema source of truth; versioned migrations.
-- Docker Compose — local MySQL 8.4 + Redis 7 (+ optional MailHog profile).
+- `prisma/schema.prisma` — single PostgreSQL schema source of truth; versioned migrations.
+- Docker Compose — local PostgreSQL 16 + Redis 7 (+ optional MailHog profile).
 
 ## Dependency direction
 
-`web -> contracts <- api`; `api -> prisma -> MySQL`; `web -/-> MySQL` (forbidden).
+`web -> contracts <- api`; `api -> prisma -> PostgreSQL`; `web -/-> PostgreSQL` (forbidden).
 Background jobs (BullMQ/Redis, Phase 5+) live behind the API worker boundary and never
 run inside request-scoped DB transactions alongside provider network calls.
 
@@ -31,7 +31,7 @@ Cross-module calls go through service interfaces, never direct table access from
 
 ## Key Phase 1 decisions
 
-- Money = integer minor units, JSON as decimal strings, MySQL BIGINT. Documented in
+- Money = integer minor units, JSON as decimal strings, PostgreSQL BIGINT. Documented in
   `packages/contracts` and `docs/payments-and-settlement.md`.
 - Sessions table exists for the Phase 2 auth design; no session issuance yet.
 - Idempotency + audit tables exist now so checkout/payments/payouts can rely on them later.

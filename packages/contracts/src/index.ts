@@ -12,7 +12,7 @@ import { z } from 'zod';
  *   KSh 1,250.00 === 125000 minor units.
  * - Never use floating-point arithmetic for commission, earnings, refunds or payouts.
  * - JSON boundary: serialize 64-bit integers as decimal strings (MinorUnitsSchema).
- * - MySQL: persist as BIGINT / Prisma BigInt. Rounding policy is defined
+ * - PostgreSQL: persist as BIGINT / Prisma BigInt. Rounding policy is defined
  *   before commission math lands (Phase 5); until then only representation is fixed.
  */
 
