@@ -14,13 +14,13 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run typecheck
-      - run: npm run lint
-      - run: npm test --workspaces --if-present
       - run: npm run db:generate
         env:
           DATABASE_URL: postgresql://ci:ci@localhost:5432/revendo_ci
       - run: npx prisma validate --schema prisma/schema.prisma
         env:
           DATABASE_URL: postgresql://ci:ci@localhost:5432/revendo_ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test --workspaces --if-present
       - run: npm run build
