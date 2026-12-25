@@ -3,7 +3,7 @@ generator client {
 }
 
 datasource db {
-  provider = "mysql"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
@@ -21,7 +21,8 @@ datasource db {
 // - Deletes: RESTRICT on catalog/financial history; CASCADE only for
 //   session revocation scope and product images of an (archived, never hard-sold) product.
 //   Products are ARCHIVED via status, never hard-deleted after sale.
-// - MySQL 8 only: no PostgreSQL partial indexes / exclusion constraints.
+// - PostgreSQL: supports partial indexes, GIN full-text search, and native enums.
+//   Full-text search (tsvector + GIN) will be added in the Catalog phase.
 // ---------------------------------------------------------------------------
 
 enum UserRole {
@@ -58,10 +59,10 @@ model User {
   passwordHash    String    @db.VarChar(255)
   displayName     String    @db.VarChar(100)
   role            UserRole  @default(USER)
-  emailVerifiedAt DateTime? @db.DateTime(3)
-  phoneVerifiedAt DateTime? @db.DateTime(3)
-  createdAt       DateTime  @default(now()) @db.DateTime(3)
-  updatedAt       DateTime  @updatedAt @db.DateTime(3)
+  emailVerifiedAt DateTime?
+  phoneVerifiedAt DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   sellerProfile SellerProfile?
   sessions      Session[]
@@ -77,8 +78,8 @@ model SellerProfile {
   shopName  String       @db.VarChar(120)
   bio       String?      @db.Text
   status    SellerStatus @default(PENDING)
-  createdAt DateTime     @default(now()) @db.DateTime(3)
-  updatedAt DateTime     @updatedAt @db.DateTime(3)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
 
   products Product[]
 
@@ -93,8 +94,8 @@ model Category {
   parent    Category? @relation("CategoryTree", fields: [parentId], references: [id], onDelete: Restrict)
   children  Category[] @relation("CategoryTree")
   sortOrder Int       @default(0)
-  createdAt DateTime  @default(now()) @db.DateTime(3)
-  updatedAt DateTime  @updatedAt @db.DateTime(3)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
 
   products Product[]
 
@@ -108,22 +109,21 @@ model Product {
   categoryId  String           @db.VarChar(30)
   category    Category         @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   title       String           @db.VarChar(160)
-  description String           @db.MediumText
+  description String           @db.Text
   condition   ProductCondition
   priceMinor  BigInt           @db.BigInt
   currency    String           @default("KES") @db.Char(3)
-  stock       Int              @default(1) @db.UnsignedInt
+  stock       Int              @default(1)
   status      ProductStatus    @default(DRAFT)
   location    String           @db.VarChar(120)
-  createdAt   DateTime         @default(now()) @db.DateTime(3)
-  updatedAt   DateTime         @updatedAt @db.DateTime(3)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
 
   images ProductImage[]
 
   @@index([status, categoryId, createdAt])
   @@index([sellerId, status])
   @@index([status, priceMinor])
-  @@fulltext([title, description])
 }
 
 model ProductImage {
@@ -132,9 +132,9 @@ model ProductImage {
   product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
   publicId  String   @db.VarChar(255)
   url       String   @db.VarChar(1024)
-  position  Int      @db.UnsignedInt
+  position  Int
   isPrimary Boolean  @default(false)
-  createdAt DateTime @default(now()) @db.DateTime(3)
+  createdAt DateTime @default(now())
 
   @@unique([productId, position])
   @@index([productId])
@@ -147,9 +147,9 @@ model Session {
   tokenHash  String    @unique @db.VarChar(128)
   ip         String?   @db.VarChar(64)
   userAgent  String?   @db.VarChar(512)
-  expiresAt  DateTime  @db.DateTime(3)
-  revokedAt  DateTime? @db.DateTime(3)
-  createdAt  DateTime  @default(now()) @db.DateTime(3)
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
 
   @@index([userId, expiresAt])
   @@index([expiresAt])
@@ -166,7 +166,7 @@ model AuditLog {
   after      Json?
   ip         String?  @db.VarChar(64)
   userAgent  String?  @db.VarChar(512)
-  createdAt  DateTime @default(now()) @db.DateTime(3)
+  createdAt  DateTime @default(now())
 
   @@index([entityType, entityId])
   @@index([actorId, createdAt])
@@ -177,10 +177,10 @@ model IdempotencyKey {
   key        String   @id @db.VarChar(100)
   ownerType  String   @db.VarChar(50)
   ownerId    String?  @db.VarChar(100)
-  statusCode Int?     @db.Int
+  statusCode Int?
   response   Json?
-  createdAt  DateTime @default(now()) @db.DateTime(3)
-  expiresAt  DateTime @db.DateTime(3)
+  createdAt  DateTime @default(now())
+  expiresAt  DateTime
 
   @@index([expiresAt])
   @@index([ownerType, ownerId])
@@ -190,6 +190,6 @@ model SystemSetting {
   id        String   @id @default(cuid()) @db.VarChar(30)
   key       String   @unique @db.VarChar(100)
   value     String   @db.Text
-  createdAt DateTime @default(now()) @db.DateTime(3)
-  updatedAt DateTime @updatedAt @db.DateTime(3)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
