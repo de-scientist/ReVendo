@@ -47,9 +47,11 @@ or production database from a dev machine.
 ## Run
 
 ```powershell
-npm run dev:api   # http://localhost:3001/api/v1/health
+npm run dev:api   # http://localhost:3001/api/v1/health (liveness) & /health/ready (DB readiness)
 npm run dev:web   # http://localhost:3000
 ```
+
+Note: `PrismaService` connects to PostgreSQL during NestJS startup (`onModuleInit`), so `npm run dev:api` requires a reachable PostgreSQL instance configured via `DATABASE_URL` in `.env`. Unit tests mock `$connect`, `$disconnect`, and `$queryRaw` and run without a live database.
 
 ## Quality gates
 

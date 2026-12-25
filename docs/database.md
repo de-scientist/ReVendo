@@ -44,3 +44,26 @@ They are introduced incrementally with reviewed migrations (see `docs/architectu
 **Phase 1.1 transition note:** The initial MySQL baseline (`20251012000000_phase1_foundation`) was confirmed unapplied (no live MySQL database or data existed) and was replaced in-place with a PostgreSQL-compatible baseline. Never reset or drop persistent PostgreSQL volumes (`revendo_postgres_data`) in shared or production-like environments.
 
 Seed (`apps/api/prisma/seed.ts`) stays empty in Phase 1: no fake users, secrets, or transactions.
+
+## NestJS Prisma integration (Phase 1.2)
+
+- **`PrismaService`** (`apps/api/src/database/prisma.service.ts`): Injectable NestJS service extending the generated `PrismaClient`. Implements `OnModuleInit` (`$connect()`) and `OnModuleDestroy` (`$disconnect()`). Connection and disconnection errors are sanitized via `sanitizeDatabaseError()` so PostgreSQL URLs and credential parameters are never leaked in logs or thrown messages.
+- **`DatabaseModule`** (`apps/api/src/database/database.module.ts`): Registers and exports a single application-wide `PrismaService` instance. Imported by `AppModule` and explicitly imported by feature modules (such as `HealthModule`) that require database access. Future modules should inject `PrismaService` rather than instantiating `PrismaClient` directly.
+- **Graceful shutdown**: `apps/api/src/main.ts` enables NestJS shutdown hooks (`app.enableShutdownHooks()`), ensuring `PrismaService.onModuleDestroy()` disconnects cleanly on process termination signals without conflicting custom signal handlers.
+- **Readiness vs. liveness**: `HealthService` (`apps/api/src/health/health.service.ts`) injects `PrismaService` and runs `await this.prisma.$queryRaw\`SELECT 1\`` for `GET /api/v1/health/ready` (returning HTTP 200 when ready or HTTP 503 when PostgreSQL is unavailable, without exposing credentials or raw errors). `GET /api/v1/health` and `GET /api/v1/health/live` report process liveness independently of database availability.
+
+## Transaction access pattern
+
+Future transactional services should use Prisma's interactive transaction API with the transaction-scoped client `tx`:
+
+```typescript
+await this.prisma.$transaction(async (tx) => {
+  // All related reads/writes that must succeed or fail together use `tx`, not `this.prisma`.
+});
+```
+
+Guidelines for Phase 2+ modules (orders, payments, commission, ledger, payouts):
+
+- Use transactions whenever multiple database writes must commit or roll back atomically (for example, recording a payment confirmation alongside order status and ledger entries).
+- Always pass and use the transaction-scoped `tx` client inside the callback; calling `this.prisma` inside the callback runs outside the transaction.
+- Never hold external network calls (such as M-Pesa Daraja requests, Cloudinary uploads, or SMTP delivery) open inside a database transaction; commit database state transitions first or coordinate via idempotency keys and background jobs.

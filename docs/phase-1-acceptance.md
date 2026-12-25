@@ -43,3 +43,15 @@ reviews, admin, or hosting claims.
 | 2026-10-12 | `npm run db:migrate` vs live MySQL | Not verified — Docker unavailable in build env; no disposable MySQL reachable |
 | 2026-10-12 | `docker compose up -d mysql redis` | Not verified — Docker CLI not installed in build env |
 | 2026-10-12 | Playwright e2e | Not verified — deferred by design (Phase 1); no browser suite claimed |
+
+## Phase 1.2 verification log (NestJS Prisma Integration, Lifecycle & Readiness)
+
+| Date (UTC) | Command | Result |
+|---|---|---|
+| 2026-12-25 | `npm run db:generate` | Passed — Prisma Client v6.19.3 generated |
+| 2026-12-25 | `npx prisma validate --schema prisma/schema.prisma` | Passed — schema valid |
+| 2026-12-25 | `npm run typecheck` | Passed — `@revendo/api`, `@revendo/web`, `@revendo/contracts` |
+| 2026-12-25 | `npm run lint` | Passed — `@revendo/api`, `@revendo/web`, `@revendo/contracts` |
+| 2026-12-25 | `npm test` | Passed — `@revendo/api` 5 suites / 21 tests (mocked DB), `@revendo/contracts` 1 suite / 37 tests (58 total) |
+| 2026-12-25 | `npm run build` | Passed — `@revendo/api` (`dist/main.js`) + `@revendo/web` (4 static routes) |
+| 2026-12-25 | Live PostgreSQL integration / `GET /api/v1/health/ready` | Not executed — Docker CLI unavailable and no disposable PostgreSQL test database configured |
