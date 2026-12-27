@@ -110,6 +110,7 @@ describe('PostgreSQL runtime integration', () => {
           'Product',
           'ProductImage',
           'Session',
+          'AccountToken',
           'AuditLog',
           'IdempotencyKey',
           'SystemSetting',
@@ -124,12 +125,17 @@ describe('PostgreSQL runtime integration', () => {
         FROM _prisma_migrations
         ORDER BY started_at ASC
       `;
-      expect(migrations.length).toBeGreaterThanOrEqual(1);
+      expect(migrations.length).toBeGreaterThanOrEqual(2);
       expect(migrations[0]).toMatchObject({
         migration_name: '20251012000000_phase1_foundation',
         rolled_back_at: null,
       });
       expect(migrations[0].finished_at).toBeInstanceOf(Date);
+      expect(migrations[1]).toMatchObject({
+        migration_name: '20261227062500_phase2_1_identity_foundation',
+        rolled_back_at: null,
+      });
+      expect(migrations[1].finished_at).toBeInstanceOf(Date);
     } finally {
       await prisma.onModuleDestroy();
     }
