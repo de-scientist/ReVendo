@@ -1,7 +1,9 @@
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
+import { AccountModule } from './account/account.module';
 import { AuthModule } from './auth/auth.module';
+import { AuthorizationModule } from './authorization/authorization.module';
 import { AppConfigModule } from './config/app-config.module';
 import { DatabaseModule } from './database/database.module';
 import { EmailModule } from './email/email.module';
@@ -22,6 +24,8 @@ import { IdentityModule } from './identity/identity.module';
     IdentityModule,
     EmailModule,
     AuthModule,
+    AuthorizationModule,
+    AccountModule,
   ],
   providers: [
     {
