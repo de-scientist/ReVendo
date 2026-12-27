@@ -203,3 +203,39 @@ export const PublicUserSchema = z.object({
   updatedAt: z.string().datetime({ offset: true }),
 });
 export type PublicUser = z.infer<typeof PublicUserSchema>;
+
+// ---------------------------------------------------------------- auth (Phase 2.2)
+export const RegisterRequestSchema = z
+  .object({
+    email: EmailSchema,
+    password: PasswordSchema,
+    displayName: DisplayNameSchema,
+    phone: z.string().trim().min(1).max(30).optional(),
+  })
+  .strict();
+export type RegisterRequest = z.infer<typeof RegisterRequestSchema>;
+
+export const VerifyEmailRequestSchema = z
+  .object({
+    token: z.string().trim().min(16, 'Verification token is required').max(256),
+  })
+  .strict();
+export type VerifyEmailRequest = z.infer<typeof VerifyEmailRequestSchema>;
+
+export const LoginRequestSchema = z
+  .object({
+    email: EmailSchema,
+    password: z.string().min(1, 'Password is required').max(128),
+  })
+  .strict();
+export type LoginRequest = z.infer<typeof LoginRequestSchema>;
+
+export const AuthMessageResponseSchema = z.object({
+  message: z.string().min(1),
+});
+export type AuthMessageResponse = z.infer<typeof AuthMessageResponseSchema>;
+
+export const CsrfTokenResponseSchema = z.object({
+  csrfToken: z.string().min(1),
+});
+export type CsrfTokenResponse = z.infer<typeof CsrfTokenResponseSchema>;

@@ -1,5 +1,10 @@
 import {
   AccountCapabilitySchema,
+  AuthMessageResponseSchema,
+  CsrfTokenResponseSchema,
+  LoginRequestSchema,
+  RegisterRequestSchema,
+  VerifyEmailRequestSchema,
   ApiErrorSchema,
   CurrencySchema,
   DisplayNameSchema,
@@ -187,5 +192,46 @@ describe('Identity contracts (Phase 2.1)', () => {
     });
     expect(parsed.success).toBe(true);
     expect('passwordHash' in PublicUserSchema.shape).toBe(false);
+  });
+});
+
+describe('Auth contracts (Phase 2.2)', () => {
+  it('validates RegisterRequestSchema and rejects privileged or unknown fields', () => {
+    expect(
+      RegisterRequestSchema.safeParse({
+        email: '  Buyer@ReVendo.co.ke ',
+        password: 'nairobi-secure-pass-2026',
+        displayName: 'Amina Hassan',
+        phone: '0712345678',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      RegisterRequestSchema.safeParse({
+        email: 'buyer@revendo.co.ke',
+        password: 'nairobi-secure-pass-2026',
+        displayName: 'Amina Hassan',
+        role: 'ADMIN',
+      }).success,
+    ).toBe(false);
+
+    expect(
+      RegisterRequestSchema.safeParse({
+        email: 'buyer@revendo.co.ke',
+        password: 'nairobi-secure-pass-2026',
+        displayName: 'Amina Hassan',
+        status: 'ACTIVE',
+      }).success,
+    ).toBe(false);
+  });
+
+  it('validates VerifyEmailRequestSchema, LoginRequestSchema, and auth responses', () => {
+    expect(VerifyEmailRequestSchema.safeParse({ token: 'a'.repeat(32) }).success).toBe(true);
+    expect(VerifyEmailRequestSchema.safeParse({ token: 'short' }).success).toBe(false);
+    expect(
+      LoginRequestSchema.safeParse({ email: 'a@b.co.ke', password: 'secret', extra: 1 }).success,
+    ).toBe(false);
+    expect(AuthMessageResponseSchema.safeParse({ message: 'ok' }).success).toBe(true);
+    expect(CsrfTokenResponseSchema.safeParse({ csrfToken: 'tok' }).success).toBe(true);
   });
 });

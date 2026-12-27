@@ -21,7 +21,23 @@ const EnvSchema = z
     DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
     REDIS_URL: z.string().min(1).default('redis://localhost:6379'),
     SESSION_SECRET: z.string().min(32, 'SESSION_SECRET must be at least 32 characters'),
+    COOKIE_SECURE: BoolString.optional(),
+    COOKIE_SAME_SITE: z.enum(['lax', 'strict', 'none']).default('lax'),
+    COOKIE_DOMAIN: z.string().trim().min(1).optional(),
+    SESSION_COOKIE_NAME: z.string().trim().min(1).default('revendo_sid'),
+    CSRF_COOKIE_NAME: z.string().trim().min(1).default('revendo_csrf'),
+    SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(720).default(168),
+    EMAIL_VERIFICATION_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(24),
     LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
+
+    // Email delivery (Phase 2.2)
+    EMAIL_PROVIDER: z.enum(['test', 'development', 'smtp']).optional(),
+    EMAIL_FROM: z.string().trim().min(1).default('ReVendo <no-reply@revendo.local>'),
+    SMTP_HOST: z.string().trim().optional(),
+    SMTP_PORT: z.coerce.number().int().min(1).max(65535).optional(),
+    SMTP_USER: z.string().optional(),
+    SMTP_PASSWORD: z.string().optional(),
+    SMTP_SECURE: BoolString.default(false),
 
     // Payment feature flags — reserved for later phases, disabled by default.
     PAYMENTS_ENABLED: BoolString.default(false),
@@ -43,8 +59,33 @@ const EnvSchema = z
         path: ['DATABASE_URL'],
       });
     }
+    const corsEntries = (env.CORS_ORIGINS ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (corsEntries.includes('*')) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Wildcard (*) CORS origin is not allowed with credentialed requests',
+        path: ['CORS_ORIGINS'],
+      });
+    }
+    if (env.COOKIE_SAME_SITE === 'none' && env.COOKIE_SECURE === false) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'COOKIE_SAME_SITE=none requires COOKIE_SECURE=true',
+        path: ['COOKIE_SECURE'],
+      });
+    }
     // Production must never start with live payments unless every gate is satisfied.
     if (env.NODE_ENV === 'production') {
+      if (env.COOKIE_SECURE === false) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'COOKIE_SECURE cannot be false in production',
+          path: ['COOKIE_SECURE'],
+        });
+      }
       if (env.PAYMENTS_LIVE_ENABLED === true) {
         if (env.PAYMENTS_ENABLED !== true) {
           ctx.addIssue({
@@ -110,8 +151,32 @@ export function resolveCorsOrigins(env: Pick<AppEnv, 'WEB_ORIGIN' | 'CORS_ORIGIN
   const list = (env.CORS_ORIGINS ?? '')
     .split(',')
     .map((s) => s.trim())
-    .filter(Boolean);
+    .filter((s) => Boolean(s) && s !== '*');
   return list.length > 0 ? [...new Set(list)] : [env.WEB_ORIGIN];
+}
+
+/** Resolve Secure flag for auth/CSRF cookies (always true in production). */
+export function resolveCookieSecure(env: Pick<AppEnv, 'NODE_ENV' | 'COOKIE_SECURE'>): boolean {
+  if (env.NODE_ENV === 'production') {
+    return true;
+  }
+  return env.COOKIE_SECURE ?? false;
+}
+
+/** Resolve effective email provider mode from environment. */
+export function resolveEmailProvider(
+  env: Pick<AppEnv, 'NODE_ENV' | 'EMAIL_PROVIDER'>,
+): 'test' | 'development' | 'smtp' {
+  if (env.EMAIL_PROVIDER) {
+    return env.EMAIL_PROVIDER;
+  }
+  if (env.NODE_ENV === 'test') {
+    return 'test';
+  }
+  if (env.NODE_ENV === 'production') {
+    return 'smtp';
+  }
+  return 'development';
 }
 
 /** Redact secret keys from an env-like record for safe logging. */

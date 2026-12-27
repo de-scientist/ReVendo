@@ -1,4 +1,4 @@
-import { loadEnv, redactedEnv, resolveCorsOrigins } from './env';
+import { loadEnv, redactedEnv, resolveCookieSecure, resolveCorsOrigins, resolveEmailProvider } from './env';
 
 const BASE = {
   DATABASE_URL: 'postgresql://revendo:revendo_local_only@localhost:5432/revendo',
@@ -65,5 +65,27 @@ describe('redactedEnv', () => {
     const out = redactedEnv({ SESSION_SECRET: 'abc', NODE_ENV: 'test' });
     expect(out.SESSION_SECRET).toBe('[redacted]');
     expect(out.NODE_ENV).toBe('test');
+  });
+});
+
+describe('Phase 2.2 auth & CORS env guards', () => {
+  it('rejects wildcard (*) in CORS_ORIGINS', () => {
+    expect(() =>
+      loadEnv({ ...BASE, CORS_ORIGINS: 'http://localhost:3000,*' } as NodeJS.ProcessEnv),
+    ).toThrow(/CORS_ORIGINS/);
+  });
+
+  it('rejects COOKIE_SECURE=false in production', () => {
+    expect(() =>
+      loadEnv({ ...BASE, NODE_ENV: 'production', COOKIE_SECURE: 'false' } as NodeJS.ProcessEnv),
+    ).toThrow(/COOKIE_SECURE/);
+  });
+
+  it('resolves cookie secure flag and email provider by environment', () => {
+    expect(resolveCookieSecure({ NODE_ENV: 'production', COOKIE_SECURE: undefined })).toBe(true);
+    expect(resolveCookieSecure({ NODE_ENV: 'development', COOKIE_SECURE: undefined })).toBe(false);
+    expect(resolveEmailProvider({ NODE_ENV: 'test', EMAIL_PROVIDER: undefined })).toBe('test');
+    expect(resolveEmailProvider({ NODE_ENV: 'development', EMAIL_PROVIDER: undefined })).toBe('development');
+    expect(resolveEmailProvider({ NODE_ENV: 'production', EMAIL_PROVIDER: undefined })).toBe('smtp');
   });
 });
