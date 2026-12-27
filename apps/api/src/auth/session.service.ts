@@ -158,4 +158,23 @@ export class SessionService {
       return false;
     });
   }
+
+  async revokeAllUserSessions(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    reason: string,
+    now: Date = new Date(),
+  ): Promise<number> {
+    const result = await tx.session.updateMany({
+      where: {
+        userId,
+        revokedAt: null,
+      },
+      data: {
+        revokedAt: now,
+        revokedReason: reason,
+      },
+    });
+    return result.count;
+  }
 }

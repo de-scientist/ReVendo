@@ -11,7 +11,12 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import type { AuthMessageResponse, CsrfTokenResponse, PublicUser } from '@revendo/contracts';
+import type {
+  AuthMessageResponse,
+  CsrfTokenResponse,
+  PublicUser,
+  RecoveryMessageResponse,
+} from '@revendo/contracts';
 import type { Request, Response } from 'express';
 import { APP_ENV } from '../config/app-config.module';
 import type { AppEnv } from '../config/env';
@@ -24,7 +29,14 @@ import {
 } from './cookie.util';
 import { CsrfGuard } from './csrf.guard';
 import { CsrfService } from './csrf.service';
-import { LoginDto, RegisterDto, VerifyEmailDto } from './dto/auth.dto';
+import {
+  LoginDto,
+  PasswordResetCompleteDto,
+  PasswordResetRequestDto,
+  RegisterDto,
+  VerificationEmailResendDto,
+  VerifyEmailDto,
+} from './dto/auth.dto';
 import { AuthenticatedRequest, SessionAuthGuard } from './session-auth.guard';
 
 @Controller('auth')
@@ -97,6 +109,39 @@ export class AuthController {
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   getMe(@Req() req: AuthenticatedRequest): PublicUser {
     return req.auth!.user;
+  }
+
+  @Post('password-reset/request')
+  @UseGuards(CsrfGuard)
+  @HttpCode(HttpStatus.ACCEPTED)
+  @Throttle({ default: { limit: 3, ttl: 60_000 } })
+  requestPasswordReset(
+    @Body() dto: PasswordResetRequestDto,
+    @Req() req: Request,
+  ): Promise<RecoveryMessageResponse> {
+    return this.authService.requestPasswordReset(dto, extractMeta(req));
+  }
+
+  @Post('password-reset/complete')
+  @UseGuards(CsrfGuard)
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  completePasswordReset(
+    @Body() dto: PasswordResetCompleteDto,
+    @Req() req: Request,
+  ): Promise<RecoveryMessageResponse> {
+    return this.authService.completePasswordReset(dto, extractMeta(req));
+  }
+
+  @Post('verification-email/resend')
+  @UseGuards(CsrfGuard)
+  @HttpCode(HttpStatus.ACCEPTED)
+  @Throttle({ default: { limit: 3, ttl: 60_000 } })
+  resendVerificationEmail(
+    @Body() dto: VerificationEmailResendDto,
+    @Req() req: Request,
+  ): Promise<RecoveryMessageResponse> {
+    return this.authService.resendVerificationEmail(dto, extractMeta(req));
   }
 }
 

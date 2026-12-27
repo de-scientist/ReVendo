@@ -11,6 +11,13 @@ export interface SendVerificationEmailInput {
   expiresAt: Date;
 }
 
+export interface SendPasswordResetEmailInput {
+  to: string;
+  displayName: string;
+  resetUrl: string;
+  expiresAt: Date;
+}
+
 @Injectable()
 export class EmailService {
   private readonly logger = new Logger('EmailService');
@@ -52,6 +59,43 @@ export class EmailService {
 
     if (!result.accepted) {
       this.logger.warn(`Verification email not accepted by provider=${result.provider}`);
+    }
+
+    return result;
+  }
+
+  async sendPasswordResetEmail(input: SendPasswordResetEmailInput): Promise<EmailDeliveryResult> {
+    const safeName = input.displayName.replace(/[\r\n<>]/g, '').trim() || 'there';
+    const expiresIso = input.expiresAt.toISOString();
+
+    const text = [
+      `Hello ${safeName},`,
+      '',
+      'We received a request to reset your ReVendo account password. Open the link below to set a new password:',
+      input.resetUrl,
+      '',
+      `This link expires at ${expiresIso} (UTC) and can only be used once.`,
+      'If you did not request a password reset, you can safely ignore this message.',
+    ].join('\n');
+
+    const html = [
+      `<p>Hello ${escapeHtml(safeName)},</p>`,
+      '<p>We received a request to reset your ReVendo account password. Use the link below to set a new password:</p>',
+      `<p><a href="${escapeHtml(input.resetUrl)}">Reset my password</a></p>`,
+      `<p>This link expires at ${escapeHtml(expiresIso)} (UTC) and can only be used once.</p>`,
+      '<p>If you did not request a password reset, you can safely ignore this message.</p>',
+    ].join('\n');
+
+    const result = await this.transport.send({
+      to: input.to,
+      from: this.env.EMAIL_FROM,
+      subject: 'Reset your ReVendo account password',
+      text,
+      html,
+    });
+
+    if (!result.accepted) {
+      this.logger.warn(`Password reset email not accepted by provider=${result.provider}`);
     }
 
     return result;

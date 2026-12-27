@@ -47,3 +47,30 @@ export class LoginDto {
   @MaxLength(128)
   password!: string;
 }
+
+export class PasswordResetRequestDto {
+  @Transform(trimString)
+  @IsEmail({}, { message: 'Enter a valid email address' })
+  @MaxLength(255)
+  email!: string;
+}
+
+export class PasswordResetCompleteDto {
+  @Transform(trimString)
+  @IsString()
+  @MinLength(16, { message: 'Invalid password reset token' })
+  @MaxLength(256)
+  token!: string;
+
+  @IsString()
+  @MinLength(10, { message: 'Password must be at least 10 characters' })
+  @MaxLength(128, { message: 'Password must be at most 128 characters' })
+  password!: string;
+}
+
+export class VerificationEmailResendDto {
+  @Transform(trimString)
+  @IsEmail({}, { message: 'Enter a valid email address' })
+  @MaxLength(255)
+  email!: string;
+}
