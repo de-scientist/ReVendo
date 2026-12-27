@@ -27,7 +27,20 @@ datasource db {
 
 enum UserRole {
   USER
+  SUPPORT
   ADMIN
+}
+
+enum UserStatus {
+  PENDING_VERIFICATION
+  ACTIVE
+  SUSPENDED
+  DEACTIVATED
+}
+
+enum AccountTokenPurpose {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
 }
 
 enum SellerStatus {
@@ -53,22 +66,28 @@ enum ProductStatus {
 }
 
 model User {
-  id              String    @id @default(cuid()) @db.VarChar(30)
-  email           String    @unique @db.VarChar(255)
-  phone           String?   @unique @db.VarChar(20)
-  passwordHash    String    @db.VarChar(255)
-  displayName     String    @db.VarChar(100)
-  role            UserRole  @default(USER)
+  id              String     @id @default(cuid()) @db.VarChar(30)
+  email           String     @unique @db.VarChar(255)
+  phone           String?    @unique @db.VarChar(20)
+  passwordHash    String     @db.VarChar(255)
+  displayName     String     @db.VarChar(100)
+  role            UserRole   @default(USER)
+  status          UserStatus @default(PENDING_VERIFICATION)
   emailVerifiedAt DateTime?
   phoneVerifiedAt DateTime?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  suspendedAt     DateTime?
+  deactivatedAt   DateTime?
+  lastLoginAt     DateTime?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
 
   sellerProfile SellerProfile?
   sessions      Session[]
+  accountTokens AccountToken[]
   auditLogs     AuditLog[]     @relation("AuditActor")
 
   @@index([role, createdAt])
+  @@index([status, createdAt])
 }
 
 model SellerProfile {
@@ -141,17 +160,35 @@ model ProductImage {
 }
 
 model Session {
-  id         String    @id @default(cuid()) @db.VarChar(30)
-  userId     String    @db.VarChar(30)
-  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  tokenHash  String    @unique @db.VarChar(128)
-  ip         String?   @db.VarChar(64)
-  userAgent  String?   @db.VarChar(512)
-  expiresAt  DateTime
-  revokedAt  DateTime?
-  createdAt  DateTime  @default(now())
+  id            String    @id @default(cuid()) @db.VarChar(30)
+  userId        String    @db.VarChar(30)
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash     String    @unique @db.VarChar(128)
+  ip            String?   @db.VarChar(64)
+  userAgent     String?   @db.VarChar(512)
+  expiresAt     DateTime
+  lastUsedAt    DateTime?
+  revokedAt     DateTime?
+  revokedReason String?   @db.VarChar(100)
+  createdAt     DateTime  @default(now())
 
   @@index([userId, expiresAt])
+  @@index([userId, revokedAt, expiresAt])
+  @@index([expiresAt])
+}
+
+model AccountToken {
+  id         String              @id @default(cuid()) @db.VarChar(30)
+  userId     String              @db.VarChar(30)
+  user       User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose    AccountTokenPurpose
+  tokenHash  String              @unique @db.VarChar(128)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime            @default(now())
+
+  @@index([userId, purpose, expiresAt])
   @@index([expiresAt])
 }
 
