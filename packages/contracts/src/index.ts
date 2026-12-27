@@ -240,6 +240,32 @@ export const CsrfTokenResponseSchema = z.object({
 });
 export type CsrfTokenResponse = z.infer<typeof CsrfTokenResponseSchema>;
 
+// ---------------------------------------------------------------- account recovery (Phase 2.4)
+export const PasswordResetRequestSchema = z
+  .object({
+    email: EmailSchema,
+  })
+  .strict();
+export type PasswordResetRequest = z.infer<typeof PasswordResetRequestSchema>;
+
+export const PasswordResetCompleteRequestSchema = z
+  .object({
+    token: z.string().trim().min(16, 'Reset token is required').max(256),
+    password: PasswordSchema,
+  })
+  .strict();
+export type PasswordResetCompleteRequest = z.infer<typeof PasswordResetCompleteRequestSchema>;
+
+export const VerificationEmailResendRequestSchema = z
+  .object({
+    email: EmailSchema,
+  })
+  .strict();
+export type VerificationEmailResendRequest = z.infer<typeof VerificationEmailResendRequestSchema>;
+
+export const RecoveryMessageResponseSchema = AuthMessageResponseSchema;
+export type RecoveryMessageResponse = AuthMessageResponse;
+
 // ---------------------------------------------------------------- account (Phase 2.3)
 export const UpdateAccountProfileRequestSchema = z
   .object({

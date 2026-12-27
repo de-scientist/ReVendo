@@ -88,4 +88,15 @@ describe('Phase 2.2 auth & CORS env guards', () => {
     expect(resolveEmailProvider({ NODE_ENV: 'development', EMAIL_PROVIDER: undefined })).toBe('development');
     expect(resolveEmailProvider({ NODE_ENV: 'production', EMAIL_PROVIDER: undefined })).toBe('smtp');
   });
+
+  it('defaults PASSWORD_RESET_TTL_MINUTES to 30 and enforces bounds', () => {
+    const env = loadEnv({ ...BASE } as NodeJS.ProcessEnv);
+    expect(env.PASSWORD_RESET_TTL_MINUTES).toBe(30);
+    expect(() =>
+      loadEnv({ ...BASE, PASSWORD_RESET_TTL_MINUTES: '4' } as NodeJS.ProcessEnv),
+    ).toThrow(/PASSWORD_RESET_TTL_MINUTES/);
+    expect(() =>
+      loadEnv({ ...BASE, PASSWORD_RESET_TTL_MINUTES: '1441' } as NodeJS.ProcessEnv),
+    ).toThrow(/PASSWORD_RESET_TTL_MINUTES/);
+  });
 });

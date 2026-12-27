@@ -5,7 +5,11 @@ import {
   AuthMessageResponseSchema,
   CsrfTokenResponseSchema,
   LoginRequestSchema,
+  PasswordResetCompleteRequestSchema,
+  PasswordResetRequestSchema,
+  RecoveryMessageResponseSchema,
   RegisterRequestSchema,
+  VerificationEmailResendRequestSchema,
   VerifyEmailRequestSchema,
   ApiErrorSchema,
   CurrencySchema,
@@ -278,5 +282,49 @@ describe('Account contracts (Phase 2.3)', () => {
     expect(parsed.success).toBe(true);
     expect('tokenHash' in AccountSessionSummarySchema.shape).toBe(false);
     expect('userId' in AccountSessionSummarySchema.shape).toBe(false);
+  });
+});
+
+describe('Account recovery contracts (Phase 2.4)', () => {
+  it('validates PasswordResetRequestSchema and VerificationEmailResendRequestSchema with email normalization', () => {
+    expect(PasswordResetRequestSchema.parse({ email: '  Buyer@ReVendo.CO.KE ' })).toEqual({
+      email: 'buyer@revendo.co.ke',
+    });
+    expect(VerificationEmailResendRequestSchema.parse({ email: '  Buyer@ReVendo.CO.KE ' })).toEqual({
+      email: 'buyer@revendo.co.ke',
+    });
+    expect(PasswordResetRequestSchema.safeParse({ email: 'invalid' }).success).toBe(false);
+    expect(
+      PasswordResetRequestSchema.safeParse({ email: 'a@b.co.ke', userId: 'u_1' }).success,
+    ).toBe(false);
+    expect(
+      VerificationEmailResendRequestSchema.safeParse({ email: 'a@b.co.ke', status: 'ACTIVE' })
+        .success,
+    ).toBe(false);
+  });
+
+  it('validates PasswordResetCompleteRequestSchema and rejects weak passwords or unknown fields', () => {
+    expect(
+      PasswordResetCompleteRequestSchema.parse({
+        token: `  ${'a'.repeat(32)}  `,
+        password: 'new-strong-password-2026',
+      }),
+    ).toEqual({
+      token: 'a'.repeat(32),
+      password: 'new-strong-password-2026',
+    });
+
+    for (const payload of [
+      { token: 'short', password: 'new-strong-password-2026' },
+      { token: 'a'.repeat(32), password: 'short' },
+      { token: 'a'.repeat(32), password: 'x'.repeat(129) },
+      { token: 'a'.repeat(32), password: 'new-strong-password-2026', userId: 'u_1' },
+      { token: 'a'.repeat(32), password: 'new-strong-password-2026', role: 'ADMIN' },
+      { token: 'a'.repeat(32), password: 'new-strong-password-2026', purpose: 'PASSWORD_RESET' },
+    ]) {
+      expect(PasswordResetCompleteRequestSchema.safeParse(payload).success).toBe(false);
+    }
+
+    expect(RecoveryMessageResponseSchema.safeParse({ message: 'ok' }).success).toBe(true);
   });
 });
