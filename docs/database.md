@@ -1,9 +1,16 @@
-# Database (Phase 1 foundation)
+# Database (Phase 1 + Phase 2.1 foundation)
 
 ## Schema scope
 
 `prisma/schema.prisma` models: `User`, `SellerProfile`, `Category`, `Product`,
-`ProductImage`, `Session`, `AuditLog`, `IdempotencyKey`, `SystemSetting`.
+`ProductImage`, `Session`, `AccountToken`, `AuditLog`, `IdempotencyKey`, `SystemSetting`.
+
+Phase 2.1 additions (`20261227062500_phase2_1_identity_foundation`):
+- `UserStatus` enum (`PENDING_VERIFICATION`, `ACTIVE`, `SUSPENDED`, `DEACTIVATED`) and `SUPPORT` value on `UserRole`.
+- `User` lifecycle fields: `status`, `suspendedAt`, `deactivatedAt`, `lastLoginAt`.
+- `Session` tracking fields: `lastUsedAt`, `revokedReason`.
+- `AccountToken` model and `AccountTokenPurpose` enum (`EMAIL_VERIFICATION`, `PASSWORD_RESET`) for hashed single-use verification and recovery tokens.
+- See `docs/identity-architecture.md` for full identity and capability rules.
 
 Deliberately deferred: addresses, carts, orders, payments, refunds, commission rules,
 seller earnings, ledger entries, payout accounts/payouts, disputes, reviews, wishlists.
@@ -24,12 +31,13 @@ They are introduced incrementally with reviewed migrations (see `docs/architectu
 
 ## Key indexes
 
-- `User(email)`, `User(phone)`, `User(role, createdAt)`.
+- `User(email)`, `User(phone)`, `User(role, createdAt)`, `User(status, createdAt)`.
 - `SellerProfile(userId UNIQUE)`, `(status, createdAt)`.
 - `Category(slug UNIQUE)`, `(parentId, sortOrder)`.
 - `Product(status, categoryId, createdAt)`, `(sellerId, status)`, `(status, priceMinor)`.
 - `ProductImage(productId, position UNIQUE)`, `(productId)`.
-- `Session(tokenHash UNIQUE)`, `(userId, expiresAt)`.
+- `Session(tokenHash UNIQUE)`, `(userId, expiresAt)`, `(userId, revokedAt, expiresAt)`.
+- `AccountToken(tokenHash UNIQUE)`, `(userId, purpose, expiresAt)`, `(expiresAt)`.
 - `AuditLog(entityType, entityId)`, `(actorId, createdAt)`.
 - `IdempotencyKey(expiresAt)`, `(ownerType, ownerId)`.
 
