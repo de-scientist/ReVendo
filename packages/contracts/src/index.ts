@@ -137,3 +137,69 @@ export const ReadinessResponseSchema = z.object({
   }),
 });
 export type ReadinessResponse = z.infer<typeof ReadinessResponseSchema>;
+
+// ---------------------------------------------------------------- identity (Phase 2.1)
+export const UserRoleSchema = z.enum(['USER', 'SUPPORT', 'ADMIN']);
+export type UserRole = z.infer<typeof UserRoleSchema>;
+
+export const UserStatusSchema = z.enum([
+  'PENDING_VERIFICATION',
+  'ACTIVE',
+  'SUSPENDED',
+  'DEACTIVATED',
+]);
+export type UserStatus = z.infer<typeof UserStatusSchema>;
+
+export const SellerStatusSchema = z.enum(['PENDING', 'APPROVED', 'SUSPENDED']);
+export type SellerStatus = z.infer<typeof SellerStatusSchema>;
+
+export const AccountCapabilitySchema = z.enum(['BUYER', 'VENDOR', 'SUPPORT', 'ADMIN']);
+export type AccountCapability = z.infer<typeof AccountCapabilitySchema>;
+
+export const EmailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .email('Enter a valid email address')
+  .max(255, 'Email must be at most 255 characters');
+export type EmailAddress = z.infer<typeof EmailSchema>;
+
+/** Normalize an email address for canonical storage and lookup. */
+export function normalizeEmail(input: string): string {
+  return input.trim().toLowerCase();
+}
+
+export const DisplayNameSchema = z
+  .string()
+  .trim()
+  .min(2, 'Display name must be at least 2 characters')
+  .max(100, 'Display name must be at most 100 characters');
+export type DisplayName = z.infer<typeof DisplayNameSchema>;
+
+/**
+ * Password policy for future registration and password reset (Phase 2.2+).
+ * Bounded at 128 chars to prevent hashing DoS; min 10 chars per NIST SP 800-63B.
+ */
+export const PasswordSchema = z
+  .string()
+  .min(10, 'Password must be at least 10 characters')
+  .max(128, 'Password must be at most 128 characters');
+
+/**
+ * Public/safe user representation.
+ * Explicitly excludes passwordHash and internal security/token fields.
+ */
+export const PublicUserSchema = z.object({
+  id: z.string().min(1),
+  email: EmailSchema,
+  phone: KenyaPhoneSchema.nullable(),
+  displayName: DisplayNameSchema,
+  role: UserRoleSchema,
+  status: UserStatusSchema,
+  capabilities: z.array(AccountCapabilitySchema),
+  emailVerifiedAt: z.string().datetime({ offset: true }).nullable(),
+  phoneVerifiedAt: z.string().datetime({ offset: true }).nullable(),
+  createdAt: z.string().datetime({ offset: true }),
+  updatedAt: z.string().datetime({ offset: true }),
+});
+export type PublicUser = z.infer<typeof PublicUserSchema>;

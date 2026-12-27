@@ -1,13 +1,22 @@
 import {
+  AccountCapabilitySchema,
   ApiErrorSchema,
   CurrencySchema,
+  DisplayNameSchema,
+  EmailSchema,
   HealthResponseSchema,
   MinorUnitsSchema,
   PaginationInputSchema,
+  PasswordSchema,
   PositiveMinorUnitsSchema,
+  PublicUserSchema,
   ReadinessResponseSchema,
+  SellerStatusSchema,
+  UserRoleSchema,
+  UserStatusSchema,
   bigIntToMinorUnits,
   formatKes,
+  normalizeEmail,
   normalizeKenyaPhone,
 } from './index';
 
@@ -131,5 +140,52 @@ describe('ApiErrorSchema + HealthResponseSchema', () => {
         checks: { application: 'ok', database: 'error' },
       }).success,
     ).toBe(true);
+  });
+});
+
+describe('Identity contracts (Phase 2.1)', () => {
+  it('validates UserRole, UserStatus, SellerStatus, and AccountCapability enums', () => {
+    expect(UserRoleSchema.options).toEqual(['USER', 'SUPPORT', 'ADMIN']);
+    expect(UserStatusSchema.options).toEqual([
+      'PENDING_VERIFICATION',
+      'ACTIVE',
+      'SUSPENDED',
+      'DEACTIVATED',
+    ]);
+    expect(SellerStatusSchema.options).toEqual(['PENDING', 'APPROVED', 'SUSPENDED']);
+    expect(AccountCapabilitySchema.options).toEqual(['BUYER', 'VENDOR', 'SUPPORT', 'ADMIN']);
+  });
+
+  it('normalizes and validates emails', () => {
+    expect(normalizeEmail('  Buyer@ReVendo.CO.KE ')).toBe('buyer@revendo.co.ke');
+    expect(EmailSchema.parse('  Buyer@ReVendo.CO.KE ')).toBe('buyer@revendo.co.ke');
+    expect(EmailSchema.safeParse('not-an-email').success).toBe(false);
+  });
+
+  it('validates display names and password policy bounds', () => {
+    expect(DisplayNameSchema.parse('  Wanjiku Kamau  ')).toBe('Wanjiku Kamau');
+    expect(DisplayNameSchema.safeParse('A').success).toBe(false);
+    expect(PasswordSchema.safeParse('short').success).toBe(false);
+    expect(PasswordSchema.safeParse('correct-horse-battery-staple').success).toBe(true);
+    expect(PasswordSchema.safeParse('x'.repeat(129)).success).toBe(false);
+  });
+
+  it('validates PublicUserSchema without credential fields', () => {
+    const now = new Date().toISOString();
+    const parsed = PublicUserSchema.safeParse({
+      id: 'c123456789012345678901234',
+      email: 'wanjiku@revendo.co.ke',
+      phone: '+254712345678',
+      displayName: 'Wanjiku Kamau',
+      role: 'USER',
+      status: 'ACTIVE',
+      capabilities: ['BUYER', 'VENDOR'],
+      emailVerifiedAt: now,
+      phoneVerifiedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    });
+    expect(parsed.success).toBe(true);
+    expect('passwordHash' in PublicUserSchema.shape).toBe(false);
   });
 });
