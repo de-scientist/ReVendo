@@ -118,5 +118,5 @@ See `.env.example` and `apps/api/src/config/env.ts`:
 
 ## 15. Future Phase 2.3 and 2.4 responsibilities
 
-- **Phase 2.3:** Protected route guards/capability decorators (`BUYER`, `VENDOR`, `SUPPORT`, `ADMIN`) and authenticated account profile endpoints.
+- **Phase 2.3 (Implemented):** Protected route guards/capability decorators (`BUYER`, `VENDOR`, `SUPPORT`, `ADMIN`), resource ownership enforcement, and authenticated account profile/session endpoints. See `docs/authorization.md`.
 - **Phase 2.4:** Password recovery (`PASSWORD_RESET` via `AccountToken`) and verification-email resend workflows.
