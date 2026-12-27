@@ -1,0 +1,179 @@
+import 'reflect-metadata';
+import { ExecutionContext, ForbiddenException, Logger, UnauthorizedException } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import type { PublicUser } from '@revendo/contracts';
+import { RequireCapabilities } from './capabilities.decorator';
+import { CapabilitiesGuard } from './capabilities.guard';
+
+function makeUser(capabilities: PublicUser['capabilities']): PublicUser {
+  const now = new Date().toISOString();
+  return {
+    id: 'user_123',
+    email: 'amina@revendo.co.ke',
+    phone: '+254712345678',
+    displayName: 'Amina Hassan',
+    role: 'USER',
+    status: capabilities.length > 0 ? 'ACTIVE' : 'SUSPENDED',
+    capabilities,
+    emailVerifiedAt: now,
+    phoneVerifiedAt: null,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+function makeContext(
+  targetClass: object,
+  handler: (...args: unknown[]) => unknown,
+  auth?: { sessionId: string; user: PublicUser },
+): ExecutionContext {
+  return {
+    getClass: () => targetClass,
+    getHandler: () => handler,
+    switchToHttp: () => ({
+      getRequest: () => ({
+        method: 'GET',
+        path: '/api/v1/test',
+        headers: { cookie: 'revendo_sid=secret-do-not-log', 'x-csrf-token': 'csrf-secret' },
+        auth,
+      }),
+    }),
+  } as unknown as ExecutionContext;
+}
+
+describe('CapabilitiesGuard', () => {
+  let guard: CapabilitiesGuard;
+
+  beforeEach(() => {
+    guard = new CapabilitiesGuard(new Reflector());
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('throws 401 when authentication context is missing', () => {
+    @RequireCapabilities('BUYER')
+    class TestController {
+      handle() {}
+    }
+
+    const ctx = makeContext(TestController, TestController.prototype.handle, undefined);
+    expect(() => guard.canActivate(ctx)).toThrow(UnauthorizedException);
+  });
+
+  it('fails closed with 403 when CapabilitiesGuard is used without @RequireCapabilities metadata', () => {
+    const warnSpy = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+
+    class UnannotatedController {
+      handle() {}
+    }
+
+    const ctx = makeContext(UnannotatedController, UnannotatedController.prototype.handle, {
+      sessionId: 'sess_1',
+      user: makeUser(['BUYER']),
+    });
+    expect(() => guard.canActivate(ctx)).toThrow(ForbiddenException);
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    const logged = String(warnSpy.mock.calls[0]?.[0] ?? '');
+    expect(logged).toContain('AUTHORIZATION_POLICY_MISSING');
+    expect(logged).not.toContain('secret-do-not-log');
+    expect(logged).not.toContain('csrf-secret');
+  });
+
+  it('allows any authenticated active user when @RequireCapabilities() is empty', () => {
+    class AuthenticatedOnlyController {
+      @RequireCapabilities()
+      handle() {}
+    }
+
+    const ctx = makeContext(
+      AuthenticatedOnlyController,
+      AuthenticatedOnlyController.prototype.handle,
+      { sessionId: 'sess_1', user: makeUser(['BUYER']) },
+    );
+    expect(guard.canActivate(ctx)).toBe(true);
+  });
+
+  it('applies controller-level metadata and allows handler-level override', () => {
+    @RequireCapabilities('BUYER')
+    class AccountAreaController {
+      buyerEndpoint() {}
+
+      @RequireCapabilities('ADMIN')
+      adminEndpoint() {}
+    }
+
+    const buyerAuth = { sessionId: 'sess_1', user: makeUser(['BUYER']) };
+    const adminAuth = { sessionId: 'sess_2', user: makeUser(['BUYER', 'ADMIN']) };
+
+    expect(
+      guard.canActivate(
+        makeContext(AccountAreaController, AccountAreaController.prototype.buyerEndpoint, buyerAuth),
+      ),
+    ).toBe(true);
+
+    expect(() =>
+      guard.canActivate(
+        makeContext(AccountAreaController, AccountAreaController.prototype.adminEndpoint, buyerAuth),
+      ),
+    ).toThrow(ForbiddenException);
+
+    expect(
+      guard.canActivate(
+        makeContext(AccountAreaController, AccountAreaController.prototype.adminEndpoint, adminAuth),
+      ),
+    ).toBe(true);
+  });
+
+  it('enforces ALL (AND) semantics when multiple capabilities are required', () => {
+    class VendorMarketplaceController {
+      @RequireCapabilities('BUYER', 'VENDOR')
+      createListing() {}
+    }
+
+    const buyerOnly = { sessionId: 'sess_1', user: makeUser(['BUYER']) };
+    const approvedVendor = { sessionId: 'sess_2', user: makeUser(['BUYER', 'VENDOR']) };
+
+    expect(() =>
+      guard.canActivate(
+        makeContext(
+          VendorMarketplaceController,
+          VendorMarketplaceController.prototype.createListing,
+          buyerOnly,
+        ),
+      ),
+    ).toThrow(ForbiddenException);
+
+    expect(
+      guard.canActivate(
+        makeContext(
+          VendorMarketplaceController,
+          VendorMarketplaceController.prototype.createListing,
+          approvedVendor,
+        ),
+      ),
+    ).toBe(true);
+  });
+
+  it('rejects inactive users with empty capabilities on BUYER routes and logs safely', () => {
+    const warnSpy = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+
+    class BuyerController {
+      @RequireCapabilities('BUYER')
+      handle() {}
+    }
+
+    const ctx = makeContext(BuyerController, BuyerController.prototype.handle, {
+      sessionId: 'sess_1',
+      user: makeUser([]),
+    });
+
+    expect(() => guard.canActivate(ctx)).toThrow(ForbiddenException);
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    const logged = String(warnSpy.mock.calls[0]?.[0] ?? '');
+    expect(logged).toContain('AUTHORIZATION_DENIED');
+    expect(logged).not.toContain('secret-do-not-log');
+    expect(logged).not.toContain('amina@revendo.co.ke');
+  });
+});
