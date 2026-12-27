@@ -92,7 +92,7 @@ This allows a single person to hold multiple legitimate capabilities (e.g., `BUY
 
 ## 10. Deferred work for Phases 2.2–2.6
 
-- **Phase 2.2:** Registration, login, logout, session cookie issuance/rotation, and CSRF middleware.
-- **Phase 2.3:** Email verification and password-reset delivery workflows.
-- **Phase 2.4:** NestJS auth guards, capability decorators, and protected profile endpoints.
+- **Phase 2.2 (Implemented):** Registration (`POST /api/v1/auth/register`), email verification (`POST /api/v1/auth/verify-email`) with `EmailModule` abstraction, login (`POST /api/v1/auth/login`), logout (`POST /api/v1/auth/logout`), current user (`GET /api/v1/auth/me`), opaque hashed sessions, CSRF (`GET /api/v1/auth/csrf` + `CsrfGuard`), CORS, and rate limiting (`ThrottlerGuard`). See `docs/authentication.md`.
+- **Phase 2.3:** Capability decorators/guards (`BUYER`, `VENDOR`, `SUPPORT`, `ADMIN`) and protected profile endpoints.
+- **Phase 2.4:** Password recovery (`PASSWORD_RESET`) and verification resend workflows.
 - **Phase 2.5–2.6:** Vendor onboarding workflow, support/admin account-moderation endpoints, and Next.js auth UI.
