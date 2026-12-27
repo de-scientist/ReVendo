@@ -1,5 +1,7 @@
 import {
   AccountCapabilitySchema,
+  AccountSessionSummarySchema,
+  AccountSessionsResponseSchema,
   AuthMessageResponseSchema,
   CsrfTokenResponseSchema,
   LoginRequestSchema,
@@ -17,6 +19,7 @@ import {
   PublicUserSchema,
   ReadinessResponseSchema,
   SellerStatusSchema,
+  UpdateAccountProfileRequestSchema,
   UserRoleSchema,
   UserStatusSchema,
   bigIntToMinorUnits,
@@ -233,5 +236,47 @@ describe('Auth contracts (Phase 2.2)', () => {
     ).toBe(false);
     expect(AuthMessageResponseSchema.safeParse({ message: 'ok' }).success).toBe(true);
     expect(CsrfTokenResponseSchema.safeParse({ csrfToken: 'tok' }).success).toBe(true);
+  });
+});
+
+describe('Account contracts (Phase 2.3)', () => {
+  it('validates UpdateAccountProfileRequestSchema and rejects privileged or unverified fields', () => {
+    expect(
+      UpdateAccountProfileRequestSchema.parse({ displayName: '  Wanjiku Kamau  ' }),
+    ).toEqual({ displayName: 'Wanjiku Kamau' });
+
+    for (const payload of [
+      { displayName: 'A' },
+      { displayName: 'Valid Name', role: 'ADMIN' },
+      { displayName: 'Valid Name', status: 'ACTIVE' },
+      { displayName: 'Valid Name', capabilities: ['ADMIN'] },
+      { displayName: 'Valid Name', email: 'other@revendo.co.ke' },
+      { displayName: 'Valid Name', phone: '+254712345678' },
+      { displayName: 'Valid Name', sellerProfile: { status: 'APPROVED' } },
+      { displayName: 'Valid Name', emailVerifiedAt: new Date().toISOString() },
+      { displayName: 'Valid Name', passwordHash: 'hash' },
+    ]) {
+      expect(UpdateAccountProfileRequestSchema.safeParse(payload).success).toBe(false);
+    }
+  });
+
+  it('validates AccountSessionSummarySchema without tokenHash or userId', () => {
+    const now = new Date().toISOString();
+    const parsed = AccountSessionsResponseSchema.safeParse({
+      sessions: [
+        {
+          id: 'c123456789012345678901234',
+          ip: '127.0.0.1',
+          userAgent: 'Mozilla/5.0',
+          expiresAt: now,
+          lastUsedAt: now,
+          createdAt: now,
+          isCurrent: true,
+        },
+      ],
+    });
+    expect(parsed.success).toBe(true);
+    expect('tokenHash' in AccountSessionSummarySchema.shape).toBe(false);
+    expect('userId' in AccountSessionSummarySchema.shape).toBe(false);
   });
 });

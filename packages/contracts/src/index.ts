@@ -239,3 +239,27 @@ export const CsrfTokenResponseSchema = z.object({
   csrfToken: z.string().min(1),
 });
 export type CsrfTokenResponse = z.infer<typeof CsrfTokenResponseSchema>;
+
+// ---------------------------------------------------------------- account (Phase 2.3)
+export const UpdateAccountProfileRequestSchema = z
+  .object({
+    displayName: DisplayNameSchema,
+  })
+  .strict();
+export type UpdateAccountProfileRequest = z.infer<typeof UpdateAccountProfileRequestSchema>;
+
+export const AccountSessionSummarySchema = z.object({
+  id: z.string().min(1),
+  ip: z.string().nullable(),
+  userAgent: z.string().nullable(),
+  expiresAt: z.string().datetime({ offset: true }),
+  lastUsedAt: z.string().datetime({ offset: true }).nullable(),
+  createdAt: z.string().datetime({ offset: true }),
+  isCurrent: z.boolean(),
+});
+export type AccountSessionSummary = z.infer<typeof AccountSessionSummarySchema>;
+
+export const AccountSessionsResponseSchema = z.object({
+  sessions: z.array(AccountSessionSummarySchema),
+});
+export type AccountSessionsResponse = z.infer<typeof AccountSessionsResponseSchema>;
