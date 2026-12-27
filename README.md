@@ -16,7 +16,7 @@ Kenya-first marketplace scaffold for pre-loved and unused goods. Currency: KES. 
 
 ## Quick start
 
-See [Phase 1 setup](docs/PHASE-1.md). Requires Node.js 22+, npm 10+, and Docker Desktop.
+See [Phase 1 setup](docs/PHASE-1.md) and [Local development](docs/local-development.md). Requires Node.js 22+, npm 10+, and PostgreSQL 16+ (Docker Desktop or local PostgreSQL).
 
 ## Payment safety
 

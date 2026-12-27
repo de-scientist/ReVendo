@@ -11,7 +11,7 @@ They are introduced incrementally with reviewed migrations (see `docs/architectu
 
 ## Conventions
 
-- PostgreSQL 16+, UTF-8 encoding, all timestamps `TIMESTAMP(3)` treated as UTC.
+- PostgreSQL 16+ (Docker/CI use `postgres:16-alpine`; Phase 1.3 runtime verification also passed on local PostgreSQL 18.6), UTF-8 encoding, all timestamps `TIMESTAMP(3)` treated as UTC.
 - IDs `cuid()` `VARCHAR(30)`; opaque and non-sequential.
 - Money: `BIGINT` minor units + `currency CHAR(3) DEFAULT 'KES'`. App enforces KES-only
   in Phase 1 (`CurrencySchema`). No floats anywhere in the money path.
@@ -67,3 +67,37 @@ Guidelines for Phase 2+ modules (orders, payments, commission, ledger, payouts):
 - Use transactions whenever multiple database writes must commit or roll back atomically (for example, recording a payment confirmation alongside order status and ledger entries).
 - Always pass and use the transaction-scoped `tx` client inside the callback; calling `this.prisma` inside the callback runs outside the transaction.
 - Never hold external network calls (such as M-Pesa Daraja requests, Cloudinary uploads, or SMTP delivery) open inside a database transaction; commit database state transitions first or coordinate via idempotency keys and background jobs.
+
+## Environment separation & runtime verification (Phase 1.3)
+
+| Environment | Database target | Credentials | Purpose |
+|---|---|---|---|
+| **Development** | Dedicated local PostgreSQL database (Docker `postgres:16-alpine` or local PostgreSQL service) | Local-only `.env` (gitignored) | Local API runtime & schema development |
+| **Test (Unit)** | None (mocked `$connect`, `$disconnect`, `$queryRaw`) | N/A | Fast deterministic unit tests (`npm test`) |
+| **Test (Integration)** | Dedicated disposable database (e.g. `revendo_phase13_test`) | Dedicated non-superuser role | Real PostgreSQL migration, readiness, outage/recovery, and shutdown tests (`npm run test:integration`) |
+| **CI** | Ephemeral `postgres:16-alpine` service container (`revendo_ci`) | CI-only credentials in `.github/workflows/ci.yml` | Automated PR/push verification |
+| **Production** | Managed PostgreSQL | Hosting secret manager only (never in `.env` or CI) | Production workloads (not deployed in Phase 1) |
+
+### Safe database creation & migration verification
+
+1. Create a dedicated role and empty database rather than reusing an existing or shared database:
+   ```sql
+   CREATE ROLE revendo WITH LOGIN PASSWORD '<local-only-password>';
+   CREATE DATABASE revendo_phase13_test OWNER revendo ENCODING 'UTF8';
+   ```
+2. Generate Prisma Client and validate the schema:
+   ```powershell
+   npm run db:generate
+   npx prisma validate --schema prisma/schema.prisma
+   ```
+3. Apply existing migrations without resetting history:
+   ```powershell
+   npx prisma migrate deploy --schema prisma/schema.prisma
+   npx prisma migrate status --schema prisma/schema.prisma
+   ```
+4. Run PostgreSQL integration tests against the disposable database:
+   ```powershell
+   $env:DATABASE_URL = "postgresql://revendo:<local-only-password>@localhost:5432/revendo_phase13_test"
+   npm run test:integration
+   ```
+5. Preserve data and volumes during routine stops (`docker compose down` without `-v`). Never run `prisma migrate reset` or `DROP DATABASE` against shared or production-like databases.

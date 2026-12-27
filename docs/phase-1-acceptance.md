@@ -55,3 +55,20 @@ reviews, admin, or hosting claims.
 | 2026-12-25 | `npm test` | Passed — `@revendo/api` 5 suites / 21 tests (mocked DB), `@revendo/contracts` 1 suite / 37 tests (58 total) |
 | 2026-12-25 | `npm run build` | Passed — `@revendo/api` (`dist/main.js`) + `@revendo/web` (4 static routes) |
 | 2026-12-25 | Live PostgreSQL integration / `GET /api/v1/health/ready` | Not executed — Docker CLI unavailable and no disposable PostgreSQL test database configured |
+
+## Phase 1.3 verification log (PostgreSQL Runtime Verification & Infrastructure Acceptance)
+
+| Date (UTC) | Check / Command | Category | Result |
+|---|---|---|---|
+| 2026-12-27 | `psql -U revendo -h localhost -p 5432 -d revendo_phase13_test -c "SELECT current_database(), current_user, version();"` | Real PostgreSQL | Passed — PostgreSQL 18.6 (`postgresql-x64-18`) reachable on `localhost:5432`; dedicated `revendo_phase13_test` DB |
+| 2026-12-27 | `npm run db:generate` | Static / Build | Passed — Prisma Client v6.19.3 generated |
+| 2026-12-27 | `npx prisma validate --schema prisma/schema.prisma` | Static | Passed — schema valid |
+| 2026-12-27 | `npx prisma migrate deploy --schema prisma/schema.prisma` | Real PostgreSQL | Passed — `20251012000000_phase1_foundation` applied to `revendo_phase13_test` |
+| 2026-12-27 | `npx prisma migrate status --schema prisma/schema.prisma` | Real PostgreSQL | Passed — database schema is up to date |
+| 2026-12-27 | `psql` object inspection (`\dt`, `\dT`, `_prisma_migrations`, `pg_indexes`, FKs) | Real PostgreSQL | Passed — 9 app tables + `_prisma_migrations`, 4 enums, 31 indexes, 7 FKs verified |
+| 2026-12-27 | API runtime (`dist/main.js` via local TCP proxy to `revendo_phase13_test`) | API Runtime | Passed — single `Connected to PostgreSQL`, `/health` & `/health/live` 200, `/health/ready` 200 → 503 (outage) → 200 (recovery), zero credential leaks |
+| 2026-12-27 | Graceful shutdown (`AppModule` + `enableShutdownHooks()` + `SIGTERM` / `app.close()`) | API Runtime | Passed — `PrismaService.onModuleDestroy()` logged `Disconnected from PostgreSQL` cleanly |
+| 2026-12-27 | `npm run test:integration` | Real PostgreSQL Integration | Passed — `@revendo/api` `test/postgres.integration.spec.ts` (1 suite, 2 tests) |
+| 2026-12-27 | `npm test` | Mocked Unit | Passed — `@revendo/api` + `@revendo/contracts` unit suites (no live DB required) |
+| 2026-12-27 | `npm run typecheck`, `npm run lint`, `npm run build` | Static / Build | Passed — all workspaces |
+| 2026-12-27 | Production deployment / production DB migration | Production | Not performed (out of scope for Phase 1.3) |
