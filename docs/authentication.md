@@ -76,6 +76,9 @@
 - `ThrottlerGuard` is registered globally via `APP_GUARD` in `AppModule` (default `120` requests / `60s`), with tighter endpoint overrides on `AuthController`:
   - `POST /auth/register`: `5 / 60s`
   - `POST /auth/verify-email`: `10 / 60s`
+  - `POST /auth/verification-email/resend`: `3 / 60s`
+  - `POST /auth/password-reset/request`: `3 / 60s`
+  - `POST /auth/password-reset/complete`: `5 / 60s`
   - `POST /auth/login`: `10 / 60s`
   - `POST /auth/logout`: `20 / 60s`
   - `GET /auth/csrf`: `30 / 60s`
@@ -86,7 +89,7 @@
 See `.env.example` and `apps/api/src/config/env.ts`:
 - `SESSION_SECRET` (min 32 chars; default placeholder rejected in production)
 - `COOKIE_SECURE`, `COOKIE_SAME_SITE`, `COOKIE_DOMAIN`, `SESSION_COOKIE_NAME`, `CSRF_COOKIE_NAME`
-- `SESSION_TTL_HOURS` (default `168`), `EMAIL_VERIFICATION_TTL_HOURS` (default `24`)
+- `SESSION_TTL_HOURS` (default `168`), `EMAIL_VERIFICATION_TTL_HOURS` (default `24`), `PASSWORD_RESET_TTL_MINUTES` (default `30`)
 - `WEB_ORIGIN`, `CORS_ORIGINS`
 - `EMAIL_PROVIDER` (`test` | `development` | `smtp`), `EMAIL_FROM`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_SECURE`
 
@@ -114,9 +117,8 @@ See `.env.example` and `apps/api/src/config/env.ts`:
 
 - Production email transport is not yet wired (`UnconfiguredSmtpEmailAdapter` returns `accepted: false`).
 - Rate limiting uses `@nestjs/throttler` default in-memory storage (single-instance); multi-instance production deployments should configure a shared Redis throttler storage.
-- Verification resend endpoint and password recovery are deferred.
 
 ## 15. Future Phase 2.3 and 2.4 responsibilities
 
 - **Phase 2.3 (Implemented):** Protected route guards/capability decorators (`BUYER`, `VENDOR`, `SUPPORT`, `ADMIN`), resource ownership enforcement, and authenticated account profile/session endpoints. See `docs/authorization.md`.
-- **Phase 2.4:** Password recovery (`PASSWORD_RESET` via `AccountToken`) and verification-email resend workflows.
+- **Phase 2.4 (Implemented):** Password recovery (`PASSWORD_RESET` via `AccountToken`) and verification-email resend workflows. See `docs/account-recovery.md`.
