@@ -1,20 +1,33 @@
-import { ThrottlerModule } from '@nestjs/throttler';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { AuthModule } from './auth/auth.module';
+import { AppConfigModule } from './config/app-config.module';
 import { DatabaseModule } from './database/database.module';
+import { EmailModule } from './email/email.module';
 import { HealthModule } from './health/health.module';
 import { IdentityModule } from './identity/identity.module';
 
 /**
- * Phase 1 + Phase 2.1 module graph (intentionally small).
- * Future modules (auth, catalog, cart, orders, payments, ledger, payouts,
+ * Phase 1 + Phase 2.1 + Phase 2.2 module graph.
+ * Future modules (catalog, cart, orders, payments, ledger, payouts,
  * admin, notifications, audit) are added here behind reviewed PRs — see docs/architecture.md.
  */
 @Module({
   imports: [
+    AppConfigModule,
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
     DatabaseModule,
     HealthModule,
     IdentityModule,
+    EmailModule,
+    AuthModule,
+  ],
+  providers: [
+    {
+      provide: APP_GUARD,
+      useClass: ThrottlerGuard,
+    },
   ],
 })
 export class AppModule {}

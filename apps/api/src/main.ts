@@ -1,10 +1,9 @@
 import 'reflect-metadata';
-import { Logger, ValidationPipe } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import helmet from 'helmet';
 import { AppModule } from './app.module';
+import { configureHttpApp } from './app.setup';
 import { loadEnv, resolveCorsOrigins } from './config/env';
-import { AllExceptionsFilter } from './common/filters/http-exception.filter';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
@@ -21,16 +20,7 @@ async function bootstrap() {
   );
 
   const app = await NestFactory.create(AppModule, { bufferLogs: true, logger: ['log', 'error', 'warn'] });
-  app.setGlobalPrefix('api/v1');
-  app.enableShutdownHooks();
-  app.use(helmet());
-  app.enableCors({
-    origin: resolveCorsOrigins(env),
-    credentials: true,
-    methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
-  });
-  app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }));
-  app.useGlobalFilters(new AllExceptionsFilter());
+  configureHttpApp(app, env);
   await app.listen(env.API_PORT, '0.0.0.0');
   logger.log(`Listening on port ${env.API_PORT}`);
 }
