@@ -120,3 +120,10 @@ No schema changes or new migrations were required in Phase 2.5. All 2 applied mi
 - `VendorApplication` model (`userId UNIQUE`, `businessName`, `businessDescription`, `businessLocation`, `county`, `town`, `businessEmail`, `businessPhone`, `businessRegistrationNumber`, `supportingDocuments`, `status`, review/rejection/suspension/withdrawal metadata) with `RESTRICT` on `userId` and `SET NULL` on `reviewedByUserId`.
 - Indexes on `VendorApplication(status, createdAt)` and `VendorApplication(county, town)`.
 - See `docs/vendor-onboarding.md` for state transitions, authorization rules, and compliance review notes.
+
+## Phase 3.2 additions (`20261228093000_phase3_2_vendor_shops`)
+
+- `ShopStatus` enum (`DRAFT`, `ACTIVE`, `SUSPENDED`, `CLOSED`).
+- `Shop` model (`sellerProfileId UNIQUE`, `name`, `slug UNIQUE`, `shortDescription`, `description`, `logoMediaId`, `bannerMediaId`, `county`, `town`, `publicEmail`, `publicPhone`, `status`, `publishedAt`, `suspendedAt`, `suspendedByUserId`, `suspensionReason`, `closedAt`, `closedReason`) with `RESTRICT` on `sellerProfileId` and `SET NULL` on `suspendedByUserId`.
+- Indexes on `Shop(status, createdAt)`, `Shop(status, county, town)`, and `Shop(status, name)`.
+- See `docs/vendor-shops.md` for shop lifecycle, slug strategy, ownership, and discovery contracts.

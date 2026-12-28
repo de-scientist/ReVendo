@@ -28,7 +28,8 @@ ReVendo separates **application workflow state** (`VendorApplication`) from **ve
 | `DRAFT` or `REJECTED` | Submit / Reapply (`POST /vendors/me/application/submit`) | Applicant (`BUYER`) | `PENDING_REVIEW` | Clears prior `rejectionReason`; sets `submittedAt`; writes `AuditLog`. |
 | `PENDING_REVIEW` | Approve (`POST /admin/vendors/applications/:applicationId/approve`) | `ADMIN` (not applicant) | `APPROVED` | Atomic `updateMany` from `PENDING_REVIEW`; upserts `SellerProfile` to `APPROVED` (grants `VENDOR` capability); writes `AuditLog`. |
 | `PENDING_REVIEW` | Reject (`POST /admin/vendors/applications/:applicationId/reject`) | `ADMIN` (not applicant) | `REJECTED` | Records `rejectionReason`; writes `AuditLog`. |
-| `APPROVED` | Suspend (`POST /admin/vendors/:vendorId/suspend`) | `ADMIN` (not vendor owner) | `SUSPENDED` | Atomically sets `SellerProfile.status = SUSPENDED` (removes `VENDOR` capability) and updates `VendorApplication.status = SUSPENDED`; writes `AuditLog`. |
+| `APPROVED` | Suspend (`POST /admin/vendors/:vendorId/suspend`) | `ADMIN` (not vendor owner) | `SUSPENDED` | Atomically sets `SellerProfile.status = SUSPENDED` (removes `VENDOR` capability), updates `VendorApplication.status = SUSPENDED`, and suspends any `DRAFT`/`ACTIVE` `Shop`; writes `AuditLog`. |
+| `SUSPENDED` | Reinstate (`POST /admin/vendors/:vendorId/reinstate`) | `ADMIN` (not vendor owner) | `APPROVED` | Atomically sets `SellerProfile.status = APPROVED` (restores `VENDOR` capability) and `VendorApplication.status = APPROVED`; `SUSPENDED` shops remain `SUSPENDED` until explicit admin reactivation (`docs/vendor-shops.md`); writes `AuditLog` (`VENDOR_REINSTATED`). |
 | `DRAFT`, `PENDING_REVIEW`, `APPROVED` | Withdraw (`POST /vendors/me/application/withdraw`) | Applicant / Vendor (`BUYER`) | `WITHDRAWN` | If `APPROVED`, sets `SellerProfile.status = SUSPENDED` (removes `VENDOR` capability); writes `AuditLog`. |
 
 ### Concurrency & Security Guarantees
@@ -61,6 +62,7 @@ ReVendo separates **application workflow state** (`VendorApplication`) from **ve
 | `POST /api/v1/admin/vendors/applications/:applicationId/approve` | `CsrfGuard`, `SessionAuthGuard`, `CapabilitiesGuard` | — | `VendorApplicationResponseSchema` (`200`) |
 | `POST /api/v1/admin/vendors/applications/:applicationId/reject` | `CsrfGuard`, `SessionAuthGuard`, `CapabilitiesGuard` | `RejectVendorApplicationRequestSchema` | `VendorApplicationResponseSchema` (`200`) |
 | `POST /api/v1/admin/vendors/:vendorId/suspend` | `CsrfGuard`, `SessionAuthGuard`, `CapabilitiesGuard` | `SuspendVendorRequestSchema` | `SellerProfileSummarySchema` (`200`) |
+| `POST /api/v1/admin/vendors/:vendorId/reinstate` | `CsrfGuard`, `SessionAuthGuard`, `CapabilitiesGuard` | `ReinstateVendorRequestSchema` | `SellerProfileSummarySchema` (`200`) |
 
 ---
 
