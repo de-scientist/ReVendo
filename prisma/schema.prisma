@@ -89,6 +89,35 @@ enum AttributeDataType {
   ENUM
 }
 
+enum ProductOfferCondition {
+  NEW
+  USED
+  REFURBISHED
+  OPEN_BOX
+}
+
+enum ProductOfferStatus {
+  DRAFT
+  PENDING_REVIEW
+  ACTIVE
+  REJECTED
+  SUSPENDED
+  ARCHIVED
+}
+
+enum WarrantyType {
+  MANUFACTURER
+  SELLER
+  NONE
+  OTHER
+}
+
+enum ReturnPolicyType {
+  ACCEPTED
+  NOT_ACCEPTED
+  CONDITIONAL
+}
+
 model User {
   id              String     @id @default(cuid()) @db.VarChar(30)
   email           String     @unique @db.VarChar(255)
@@ -109,6 +138,8 @@ model User {
   vendorApplication         VendorApplication?
   reviewedVendorApplications VendorApplication[] @relation("VendorApplicationReviewer")
   suspendedShops            Shop[]              @relation("ShopModerator")
+  reviewedOffers            ProductOffer[]      @relation("OfferReviewer")
+  suspendedOffers           ProductOffer[]      @relation("OfferModerator")
   sessions                  Session[]
   accountTokens             AccountToken[]
   auditLogs                 AuditLog[]          @relation("AuditActor")
@@ -128,6 +159,7 @@ model SellerProfile {
   updatedAt DateTime     @updatedAt
 
   shop      Shop?
+  offers    ProductOffer[]
 
   @@index([status, createdAt])
 }
@@ -156,6 +188,8 @@ model Shop {
   closedReason      String?       @db.VarChar(500)
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
+
+  offers            ProductOffer[]
 
   @@index([status, createdAt])
   @@index([status, county, town])
@@ -271,6 +305,7 @@ model Product {
   updatedAt              DateTime      @updatedAt
 
   specifications ProductSpecificationValue[]
+  offers         ProductOffer[]
 
   @@unique([brandId, normalizedMpn])
   @@index([status, categoryId, createdAt])
@@ -295,6 +330,50 @@ model ProductSpecificationValue {
   @@index([attributeDefinitionId, valueString])
   @@index([attributeDefinitionId, valueNumber])
   @@index([attributeDefinitionId, valueBoolean])
+}
+
+model ProductOffer {
+  id                      String                @id @default(cuid()) @db.VarChar(30)
+  sellerProfileId         String                @db.VarChar(30)
+  sellerProfile           SellerProfile         @relation(fields: [sellerProfileId], references: [id], onDelete: Restrict)
+  shopId                  String                @db.VarChar(30)
+  shop                    Shop                  @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  productId               String                @db.VarChar(30)
+  product                 Product               @relation(fields: [productId], references: [id], onDelete: Restrict)
+  vendorSku               String                @db.VarChar(80)
+  priceMinor              BigInt
+  currency                String                @default("KES") @db.VarChar(3)
+  stockQuantity           Int                   @default(0)
+  condition               ProductOfferCondition
+  status                  ProductOfferStatus    @default(DRAFT)
+  offerTitle              String?               @db.VarChar(200)
+  offerDescription        String?               @db.Text
+  warrantyType            WarrantyType
+  warrantyDurationMonths  Int?
+  warrantyDescription     String?               @db.VarChar(500)
+  returnPolicyType        ReturnPolicyType
+  returnWindowDays        Int?
+  returnPolicyDescription String?               @db.VarChar(500)
+  submittedAt             DateTime?
+  reviewedAt              DateTime?
+  reviewedByUserId        String?               @db.VarChar(30)
+  reviewedBy              User?                 @relation("OfferReviewer", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+  rejectionReason         String?               @db.VarChar(500)
+  publishedAt             DateTime?
+  suspendedAt             DateTime?
+  suspendedByUserId       String?               @db.VarChar(30)
+  suspendedBy             User?                 @relation("OfferModerator", fields: [suspendedByUserId], references: [id], onDelete: SetNull)
+  suspensionReason        String?               @db.VarChar(500)
+  archivedAt              DateTime?
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+
+  @@unique([sellerProfileId, vendorSku])
+  @@index([shopId, productId, condition])
+  @@index([sellerProfileId, status, createdAt])
+  @@index([shopId, status, createdAt])
+  @@index([productId, status, priceMinor])
+  @@index([status, createdAt])
 }
 
 model Session {
