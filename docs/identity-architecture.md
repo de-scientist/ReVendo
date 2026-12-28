@@ -93,6 +93,7 @@ This allows a single person to hold multiple legitimate capabilities (e.g., `BUY
 ## 10. Deferred work for Phases 2.2–2.6
 
 - **Phase 2.2 (Implemented):** Registration (`POST /api/v1/auth/register`), email verification (`POST /api/v1/auth/verify-email`) with `EmailModule` abstraction, login (`POST /api/v1/auth/login`), logout (`POST /api/v1/auth/logout`), current user (`GET /api/v1/auth/me`), opaque hashed sessions, CSRF (`GET /api/v1/auth/csrf` + `CsrfGuard`), CORS, and rate limiting (`ThrottlerGuard`). See `docs/authentication.md`.
-- **Phase 2.3:** Capability decorators/guards (`BUYER`, `VENDOR`, `SUPPORT`, `ADMIN`) and protected profile endpoints.
-- **Phase 2.4:** Password recovery (`PASSWORD_RESET`) and verification resend workflows.
-- **Phase 2.5–2.6:** Vendor onboarding workflow, support/admin account-moderation endpoints, and Next.js auth UI.
+- **Phase 2.3 (Implemented):** Capability decorators/guards (`BUYER`, `VENDOR`, `SUPPORT`, `ADMIN`) and protected account endpoints (`docs/authorization.md`).
+- **Phase 2.4 (Implemented):** Password recovery (`PASSWORD_RESET`) and verification resend workflows (`docs/account-recovery.md`).
+- **Phase 2.5 (Implemented):** Security hardening and end-to-end identity acceptance (`docs/phase-2-acceptance.md`).
+- **Phase 3+ (Deferred):** Vendor onboarding workflow, support/admin account-moderation endpoints, and Next.js auth UI.

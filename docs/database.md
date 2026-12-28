@@ -109,3 +109,7 @@ Guidelines for Phase 2+ modules (orders, payments, commission, ledger, payouts):
    npm run test:integration
    ```
 5. Preserve data and volumes during routine stops (`docker compose down` without `-v`). Never run `prisma migrate reset` or `DROP DATABASE` against shared or production-like databases.
+
+## Phase 2.5 verification note
+
+No schema changes or new migrations were required in Phase 2.5. All 2 applied migrations (`20251012000000_phase1_foundation` and `20261227062500_phase2_1_identity_foundation`) remain forward-only and up to date.

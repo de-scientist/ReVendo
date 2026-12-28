@@ -92,3 +92,4 @@ Raw tokens, passwords, and session cookie values are never stored in `AuditLog`.
 - **In-memory rate limiting:** `@nestjs/throttler` currently uses single-instance in-memory storage. Multi-instance production deployments must configure a shared Redis-backed throttler storage (not implemented or verified in Phase 2.4).
 - **Transactional email provider:** Production email delivery uses `UnconfiguredSmtpEmailAdapter` (`accepted: false`) until a real transactional email provider (e.g., Postmark, AWS SES, Resend, or authenticated SMTP) is wired in `EmailModule` and verified with SPF/DKIM/DMARC.
 - **Frontend UI:** Password-recovery and verification-resend Next.js pages are excluded from Phase 2.4 and deferred to a subsequent frontend phase.
+- **Consolidated acceptance:** See `docs/phase-2-acceptance.md` for Phase 2.5 end-to-end lifecycle verification and frontend integration contracts.

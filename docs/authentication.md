@@ -118,6 +118,12 @@ See `.env.example` and `apps/api/src/config/env.ts`:
 - Production email transport is not yet wired (`UnconfiguredSmtpEmailAdapter` returns `accepted: false`).
 - Rate limiting uses `@nestjs/throttler` default in-memory storage (single-instance); multi-instance production deployments should configure a shared Redis throttler storage.
 
+## 15. Phase 2.5 security hardening updates
+
+- **Duplicate registration timing equalization:** `AuthService.register()` executes dummy Argon2id verification via `getDummyHash()` when an existing email or phone is matched, matching the timing profile of new registrations.
+- **Production email provider guard:** `loadEnv()` rejects `EMAIL_PROVIDER=test` and `EMAIL_PROVIDER=development` when `NODE_ENV=production`.
+- **5xx error & log redaction:** `AllExceptionsFilter` always returns `"Internal server error"` to clients for `>= 500` responses (even for `HttpException` subclasses), and `redactSensitive()` masks `postgresql://` connection strings alongside secrets and `+254` Kenyan phone numbers.
+
 ## 15. Future Phase 2.3 and 2.4 responsibilities
 
 - **Phase 2.3 (Implemented):** Protected route guards/capability decorators (`BUYER`, `VENDOR`, `SUPPORT`, `ADMIN`), resource ownership enforcement, and authenticated account profile/session endpoints. See `docs/authorization.md`.

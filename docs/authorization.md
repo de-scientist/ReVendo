@@ -109,3 +109,4 @@ Authorization denials in `CapabilitiesGuard` are logged using `redactSensitive()
 - Email and phone changes are intentionally excluded from `PATCH /api/v1/account/profile` until dedicated re-verification flows (`EMAIL_VERIFICATION` / phone OTP) are implemented.
 - Vendor onboarding (`SellerProfile` creation/approval), support moderation, and admin role-management HTTP endpoints belong to later phases.
 - Next.js frontend account UI is out of scope for Phase 2.3.
+- See `docs/phase-2-acceptance.md` for the consolidated Phase 2.1–2.5 security audit, capability verification matrix, and production readiness assessment.
