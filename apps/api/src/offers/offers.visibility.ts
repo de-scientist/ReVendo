@@ -1,4 +1,6 @@
 import {
+  BrandStatus,
+  CategoryStatus,
   MediaLifecycleStatus,
   MediaModerationStatus,
   Prisma,
@@ -18,7 +20,11 @@ import { ENTITY_MEDIA_ASSET_SELECT, EntityMediaService } from '../media/entity-m
 export const ACTIVE_PUBLIC_OFFER_WHERE: Prisma.ProductOfferWhereInput = {
   status: ProductOfferStatus.ACTIVE,
   stockQuantity: { gt: 0 },
-  product: { status: ProductStatus.ACTIVE },
+  product: {
+    status: ProductStatus.ACTIVE,
+    brand: { status: BrandStatus.ACTIVE },
+    category: { status: CategoryStatus.ACTIVE },
+  },
   shop: { status: ShopStatus.ACTIVE },
   sellerProfile: {
     status: SellerStatus.APPROVED,

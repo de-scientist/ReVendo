@@ -667,7 +667,13 @@ export class OffersService {
           id: true,
           status: true,
           publishedAt: true,
-          product: { select: { status: true } },
+          product: {
+            select: {
+              status: true,
+              brand: { select: { status: true } },
+              category: { select: { status: true } },
+            },
+          },
           shop: { select: { status: true } },
           sellerProfile: {
             select: {
@@ -902,7 +908,13 @@ export class OffersService {
           id: true,
           status: true,
           publishedAt: true,
-          product: { select: { status: true } },
+          product: {
+            select: {
+              status: true,
+              brand: { select: { status: true } },
+              category: { select: { status: true } },
+            },
+          },
           shop: { select: { status: true } },
           sellerProfile: {
             select: {
@@ -1131,7 +1143,11 @@ export class OffersService {
   }
 
   private assertEligibilityForActiveOffer(existing: {
-    product: { status: ProductStatus };
+    product: {
+      status: ProductStatus;
+      brand?: { status: BrandStatus };
+      category?: { status: CategoryStatus };
+    };
     shop: { status: ShopStatus };
     sellerProfile: { status: SellerStatus; user: { status: UserStatus } };
   }): void {
@@ -1146,6 +1162,12 @@ export class OffersService {
     }
     if (existing.product.status !== ProductStatus.ACTIVE) {
       throw new ConflictException('Cannot activate offer while canonical product is not ACTIVE');
+    }
+    if (existing.product.brand && existing.product.brand.status !== BrandStatus.ACTIVE) {
+      throw new ConflictException('Cannot activate offer while product brand is not ACTIVE');
+    }
+    if (existing.product.category && existing.product.category.status !== CategoryStatus.ACTIVE) {
+      throw new ConflictException('Cannot activate offer while product category is not ACTIVE');
     }
   }
 

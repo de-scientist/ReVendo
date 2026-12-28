@@ -8,6 +8,8 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import {
+  BrandStatus,
+  CategoryStatus,
   MediaLifecycleStatus,
   MediaModerationStatus,
   MediaPurpose,
@@ -904,7 +906,13 @@ export class MediaService {
         OR: [
           {
             productAttachments: {
-              some: { product: { status: ProductStatus.ACTIVE } },
+              some: {
+                product: {
+                  status: ProductStatus.ACTIVE,
+                  brand: { status: BrandStatus.ACTIVE },
+                  category: { status: CategoryStatus.ACTIVE },
+                },
+              },
             },
           },
           {
