@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import { useState } from 'react';
 import type { PublicMediaItem } from '@revendo/contracts';
 
@@ -27,9 +28,12 @@ export function ProductGallery({
   return (
     <div className="gallery-shell">
       <div className="gallery-main">
-        <img
+        <Image
           src={active.url}
           alt={active.altText ?? productName}
+          width={active.width ?? 800}
+          height={active.height ?? 600}
+          unoptimized
         />
       </div>
       {media.length > 1 && (
@@ -43,7 +47,13 @@ export function ProductGallery({
               aria-label={`View image ${idx + 1} of ${media.length}`}
               aria-pressed={idx === selectedIndex}
             >
-              <img src={item.url} alt={item.altText ?? `${productName} view ${idx + 1}`} />
+              <Image
+                src={item.url}
+                alt={item.altText ?? `${productName} view ${idx + 1}`}
+                width={item.width ?? 160}
+                height={item.height ?? 120}
+                unoptimized
+              />
             </button>
           ))}
         </div>

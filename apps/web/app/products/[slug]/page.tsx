@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Image from 'next/image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import {
@@ -248,10 +249,13 @@ export default async function ProductDetailPage({
                   <div>
                     <div className="offer-shop-header">
                       {offer.shop.logoMedia && (
-                        <img
+                        <Image
                           src={offer.shop.logoMedia.url}
                           alt={offer.shop.logoMedia.altText ?? offer.shop.name}
+                          width={offer.shop.logoMedia.width ?? 40}
+                          height={offer.shop.logoMedia.height ?? 40}
                           className="shop-logo-sm"
+                          unoptimized
                         />
                       )}
                       <div>
@@ -281,10 +285,13 @@ export default async function ProductDetailPage({
                     {offer.media && offer.media.length > 0 && (
                       <div className="offer-media-strip">
                         {offer.media.map((img) => (
-                          <img
+                          <Image
                             key={img.id}
                             src={img.url}
                             alt={img.altText ?? `${offer.shop.name} offer image`}
+                            width={img.width ?? 120}
+                            height={img.height ?? 90}
+                            unoptimized
                           />
                         ))}
                       </div>

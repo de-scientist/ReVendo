@@ -41,7 +41,7 @@ export default async function ProductsPage({
   searchParams: SearchParams;
 }) {
   const raw = await searchParams;
-  const search = firstParam(raw.search)?.trim() || undefined;
+  const search = firstParam(raw.search)?.trim().slice(0, 100) || undefined;
   const category = firstParam(raw.category)?.trim() || undefined;
   const brand = firstParam(raw.brand)?.trim() || undefined;
   const rawCondition = firstParam(raw.condition)?.trim().toUpperCase();
@@ -65,30 +65,38 @@ export default async function ProductsPage({
   let brands: PublicBrandItem[] = [];
   let loadError: string | null = null;
 
-  try {
-    const [pRes, cRes, bRes] = await Promise.all([
-      fetchPublicProducts({
-        page: pageNum,
-        pageSize: 20,
-        search,
-        categorySlug: category,
-        brandSlug: brand,
-        minPriceMinor,
-        maxPriceMinor,
-        condition,
-        sort,
-      }),
-      fetchPublicCategories(),
-      fetchPublicBrands({ pageSize: 100, categorySlug: category }),
-    ]);
-    productsRes = pRes;
-    categories = cRes.categories;
-    brands = bRes.data;
-  } catch (err) {
-    loadError =
-      err instanceof Error
-        ? 'We could not load the product catalogue right now. Please try again.'
-        : 'Unexpected error loading catalogue.';
+  if (
+    minPriceMinor !== undefined &&
+    maxPriceMinor !== undefined &&
+    BigInt(minPriceMinor) > BigInt(maxPriceMinor)
+  ) {
+    loadError = 'Minimum price cannot exceed maximum price. Please adjust or clear your filters.';
+  } else {
+    try {
+      const [pRes, cRes, bRes] = await Promise.all([
+        fetchPublicProducts({
+          page: pageNum,
+          pageSize: 20,
+          search,
+          categorySlug: category,
+          brandSlug: brand,
+          minPriceMinor,
+          maxPriceMinor,
+          condition,
+          sort,
+        }),
+        fetchPublicCategories(),
+        fetchPublicBrands({ pageSize: 100, categorySlug: category }),
+      ]);
+      productsRes = pRes;
+      categories = cRes.categories;
+      brands = bRes.data;
+    } catch (err) {
+      loadError =
+        err instanceof Error
+          ? 'We could not load the product catalogue right now. Please try again.'
+          : 'Unexpected error loading catalogue.';
+    }
   }
 
   return (

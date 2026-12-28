@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Image from 'next/image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import {
@@ -139,19 +140,25 @@ export default async function ShopDetailPage({
 
       <section className="shop-banner-shell" aria-label="Shop details">
         {shop.bannerMedia && (
-          <img
+          <Image
             src={shop.bannerMedia.url}
             alt={shop.bannerMedia.altText ?? `${shop.name} banner`}
+            width={shop.bannerMedia.width ?? 1200}
+            height={shop.bannerMedia.height ?? 320}
             className="shop-banner-img"
+            unoptimized
           />
         )}
 
         <div className="shop-header-body">
           {shop.logoMedia && (
-            <img
+            <Image
               src={shop.logoMedia.url}
               alt={shop.logoMedia.altText ?? `${shop.name} logo`}
+              width={shop.logoMedia.width ?? 72}
+              height={shop.logoMedia.height ?? 72}
               className="shop-logo-lg"
+              unoptimized
             />
           )}
           <div style={{ flex: '1 1 300px' }}>
@@ -316,10 +323,12 @@ export default async function ShopDetailPage({
                       className="product-card-media"
                     >
                       {img ? (
-                        <img
+                        <Image
                           src={img.url}
                           alt={img.altText ?? offer.product.name}
-                          loading="lazy"
+                          width={img.width ?? 600}
+                          height={img.height ?? 450}
+                          unoptimized
                         />
                       ) : (
                         <div className="media-placeholder" aria-hidden="true">

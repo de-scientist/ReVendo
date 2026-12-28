@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Image from 'next/image';
 import Link from 'next/link';
 import type { PublicShopListResponse } from '@revendo/contracts';
 import { Pagination } from '../../src/components/Pagination';
@@ -133,10 +134,13 @@ export default async function ShopsPage({
               <Link key={shop.id} href={`/shops/${shop.slug}`} className="shop-card">
                 <div className="offer-shop-header">
                   {shop.logoMedia && (
-                    <img
+                    <Image
                       src={shop.logoMedia.url}
                       alt={shop.logoMedia.altText ?? shop.name}
+                      width={shop.logoMedia.width ?? 40}
+                      height={shop.logoMedia.height ?? 40}
                       className="shop-logo-sm"
+                      unoptimized
                     />
                   )}
                   <div>

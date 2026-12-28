@@ -1,3 +1,4 @@
+import Image from 'next/image';
 import Link from 'next/link';
 import type { PublicProductListItem } from '@revendo/contracts';
 import { formatPriceRangeKes } from '../lib/format';
@@ -17,10 +18,12 @@ export function ProductCard({ product }: { product: PublicProductListItem }) {
     <article className="product-card">
       <Link href={`/products/${product.slug}`} className="product-card-media">
         {primaryMedia ? (
-          <img
+          <Image
             src={primaryMedia.url}
             alt={primaryMedia.altText ?? product.name}
-            loading="lazy"
+            width={primaryMedia.width ?? 600}
+            height={primaryMedia.height ?? 450}
+            unoptimized
           />
         ) : (
           <div className="media-placeholder" aria-hidden="true">
