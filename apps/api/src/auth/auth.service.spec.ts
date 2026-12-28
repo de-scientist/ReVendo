@@ -396,4 +396,42 @@ describe('AuthService unit protections', () => {
       );
     });
   });
+
+  it('executes dummy Argon2id verification on duplicate registration to prevent timing enumeration', async () => {
+    const prismaMock = {
+      user: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'existing_user' }),
+      },
+    } as unknown as PrismaService;
+
+    const passwordHasher = new PasswordHasherService();
+    const verifySpy = jest.spyOn(passwordHasher, 'verify');
+    const tokenHasher = new TokenHasherService();
+    const identityService = new IdentityService(prismaMock);
+    const sessionService = new SessionService(prismaMock, tokenHasher, identityService, env);
+    const emailService = { sendVerificationEmail: jest.fn() } as unknown as EmailService;
+
+    const authService = new AuthService(
+      prismaMock,
+      identityService,
+      passwordHasher,
+      tokenHasher,
+      sessionService,
+      emailService,
+      env,
+    );
+
+    const res = await authService.register({
+      email: 'existing@revendo.co.ke',
+      password: 'nairobi-secure-pass-2026',
+      displayName: 'Existing User',
+    });
+
+    expect(res.message).toBe(
+      'If the registration details are eligible, a verification email has been sent.',
+    );
+    expect(verifySpy).toHaveBeenCalledTimes(1);
+    expect(verifySpy.mock.calls[0][0]).toMatch(/^\$argon2id\$/);
+    expect(emailService.sendVerificationEmail).not.toHaveBeenCalled();
+  });
 });

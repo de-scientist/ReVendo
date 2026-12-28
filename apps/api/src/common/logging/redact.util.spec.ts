@@ -26,4 +26,12 @@ describe('redactSensitive', () => {
     expect(redactSensitive(null)).toBeNull();
     expect(redactSensitive('ok')).toBe('ok');
   });
+
+  it('redacts PostgreSQL connection strings embedded in log messages', () => {
+    const out = redactSensitive({
+      message: 'Connection failed to postgresql://revendo:supersecret@localhost:5432/revendo',
+    });
+    expect(out.message).toBe('Connection failed to postgresql://[redacted]');
+    expect(out.message).not.toContain('supersecret');
+  });
 });

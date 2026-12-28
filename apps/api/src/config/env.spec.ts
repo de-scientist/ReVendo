@@ -99,4 +99,13 @@ describe('Phase 2.2 auth & CORS env guards', () => {
       loadEnv({ ...BASE, PASSWORD_RESET_TTL_MINUTES: '1441' } as NodeJS.ProcessEnv),
     ).toThrow(/PASSWORD_RESET_TTL_MINUTES/);
   });
+
+  it('rejects test or development EMAIL_PROVIDER in production', () => {
+    expect(() =>
+      loadEnv({ ...BASE, NODE_ENV: 'production', EMAIL_PROVIDER: 'test' } as NodeJS.ProcessEnv),
+    ).toThrow(/EMAIL_PROVIDER/);
+    expect(() =>
+      loadEnv({ ...BASE, NODE_ENV: 'production', EMAIL_PROVIDER: 'development' } as NodeJS.ProcessEnv),
+    ).toThrow(/EMAIL_PROVIDER/);
+  });
 });

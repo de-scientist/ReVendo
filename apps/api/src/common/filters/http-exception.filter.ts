@@ -19,10 +19,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const status =
       exception instanceof HttpException ? exception.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR;
     const raw = exception instanceof HttpException ? exception.getResponse() : null;
-    const message =
+    const extractedMessage =
       typeof raw === 'string'
         ? raw
-        : (raw as { message?: unknown } | null)?.message ?? (status >= 500 ? 'Internal server error' : 'Request failed');
+        : (raw as { message?: unknown } | null)?.message ?? 'Request failed';
+    const clientMessage = status >= 500 ? 'Internal server error' : extractedMessage;
 
     this.logger.error(
       JSON.stringify(
@@ -31,14 +32,17 @@ export class AllExceptionsFilter implements ExceptionFilter {
           method: req?.method,
           url: req?.url,
           status,
-          message,
+          message:
+            status >= 500 && !(exception instanceof HttpException) && exception instanceof Error
+              ? exception.message
+              : extractedMessage,
         }),
       ),
     );
 
     res.status(status).json({
       statusCode: status,
-      message,
+      message: clientMessage,
       error: status >= 500 ? 'Internal Server Error' : HttpStatus[status],
       correlationId,
     });

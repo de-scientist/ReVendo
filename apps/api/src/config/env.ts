@@ -122,6 +122,13 @@ const EnvSchema = z
           path: ['SESSION_SECRET'],
         });
       }
+      if (env.EMAIL_PROVIDER === 'test' || env.EMAIL_PROVIDER === 'development') {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'EMAIL_PROVIDER cannot be test or development in production',
+          path: ['EMAIL_PROVIDER'],
+        });
+      }
     }
   });
 

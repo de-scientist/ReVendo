@@ -104,6 +104,9 @@ export class AuthService implements OnModuleInit {
       select: { id: true },
     });
     if (existing) {
+      // Perform comparable Argon2id work so duplicate registrations do not leak via timing.
+      const dummyHash = await this.getDummyHash();
+      await this.passwordHasher.verify(dummyHash, dto.password);
       return { message: GENERIC_REGISTER_MESSAGE };
     }
 
