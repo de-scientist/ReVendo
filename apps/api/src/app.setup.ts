@@ -1,4 +1,5 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
+import express from 'express';
 import helmet from 'helmet';
 import { AllExceptionsFilter } from './common/filters/http-exception.filter';
 import { AppEnv, resolveCorsOrigins } from './config/env';
@@ -9,6 +10,13 @@ import { AppEnv, resolveCorsOrigins } from './config/env';
 export function configureHttpApp(app: INestApplication, env: AppEnv): void {
   app.setGlobalPrefix('api/v1');
   app.enableShutdownHooks();
+  app.use(
+    '/api/v1/media/uploads',
+    express.raw({
+      type: ['image/jpeg', 'image/png', 'image/webp', 'application/octet-stream'],
+      limit: env.MEDIA_MAX_FILE_SIZE_BYTES,
+    }),
+  );
   app.use(helmet());
   app.enableCors({
     origin: resolveCorsOrigins(env),
