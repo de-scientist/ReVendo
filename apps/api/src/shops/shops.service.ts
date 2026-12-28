@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, SellerStatus, ShopStatus, UserStatus } from '@prisma/client';
+import { Prisma, ProductOfferStatus, SellerStatus, ShopStatus, UserStatus } from '@prisma/client';
 import {
   AdminListShopsQuerySchema,
   AdminShopListResponse,
@@ -28,6 +28,11 @@ import {
 } from '@revendo/contracts';
 import type { RequestMetadata } from '../auth/auth.service';
 import { PrismaService } from '../database/prisma.service';
+import {
+  ACTIVE_PUBLIC_OFFER_WHERE,
+  PUBLIC_OFFER_FOR_SHOP_SELECT,
+  toPublicShopOfferItem,
+} from '../offers/offers.visibility';
 import {
   AdminListShopsQueryDto,
   CloseShopDto,
@@ -643,6 +648,44 @@ export class ShopsService {
         },
       });
 
+      const affectedOffers = await tx.productOffer.findMany({
+        where: {
+          shopId: id,
+          status: { in: [ProductOfferStatus.ACTIVE, ProductOfferStatus.PENDING_REVIEW] },
+        },
+        select: { id: true, status: true },
+      });
+      if (affectedOffers.length > 0) {
+        await tx.productOffer.updateMany({
+          where: {
+            id: { in: affectedOffers.map((o) => o.id) },
+            status: { in: [ProductOfferStatus.ACTIVE, ProductOfferStatus.PENDING_REVIEW] },
+          },
+          data: {
+            status: ProductOfferStatus.SUSPENDED,
+            suspendedAt: now,
+            suspendedByUserId: actorId,
+            suspensionReason: parsed.data.reason,
+          },
+        });
+        await tx.auditLog.createMany({
+          data: affectedOffers.map((offer) => ({
+            actorId,
+            action: 'OFFER_SUSPENDED',
+            entityType: 'ProductOffer',
+            entityId: offer.id,
+            before: { status: offer.status },
+            after: {
+              status: ProductOfferStatus.SUSPENDED,
+              reason: parsed.data.reason,
+              trigger: 'SHOP_SUSPENDED',
+            },
+            ip: meta.ip ?? null,
+            userAgent: meta.userAgent ?? null,
+          })),
+        });
+      }
+
       return this.toVendorResponse(updated);
     });
   }
@@ -828,11 +871,28 @@ export class ShopsService {
       throw new NotFoundException('Shop not found');
     }
 
+    const where: Prisma.ProductOfferWhereInput = {
+      shopId: shop.id,
+      ...ACTIVE_PUBLIC_OFFER_WHERE,
+    };
+    const skip = (parsed.data.page - 1) * parsed.data.pageSize;
+
+    const [total, items] = await this.prisma.$transaction([
+      this.prisma.productOffer.count({ where }),
+      this.prisma.productOffer.findMany({
+        where,
+        orderBy: [{ publishedAt: 'desc' }, { createdAt: 'desc' }, { id: 'asc' }],
+        skip,
+        take: parsed.data.pageSize,
+        select: PUBLIC_OFFER_FOR_SHOP_SELECT,
+      }),
+    ]);
+
     return {
-      data: [],
+      data: items.map((item) => toPublicShopOfferItem(item)),
       page: parsed.data.page,
       pageSize: parsed.data.pageSize,
-      total: 0,
+      total,
     };
   }
 

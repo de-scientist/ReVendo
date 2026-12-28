@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import {
   Prisma,
+  ProductOfferStatus,
   SellerStatus,
   ShopStatus,
   UserStatus,
@@ -428,6 +429,42 @@ export class VendorsService {
             suspensionReason: 'Vendor withdrew application',
           },
         });
+        const affectedOffers = await tx.productOffer.findMany({
+          where: {
+            sellerProfileId: suspendedSeller.id,
+            status: { in: [ProductOfferStatus.ACTIVE, ProductOfferStatus.PENDING_REVIEW] },
+          },
+          select: { id: true, status: true },
+        });
+        if (affectedOffers.length > 0) {
+          await tx.productOffer.updateMany({
+            where: {
+              id: { in: affectedOffers.map((o) => o.id) },
+              status: { in: [ProductOfferStatus.ACTIVE, ProductOfferStatus.PENDING_REVIEW] },
+            },
+            data: {
+              status: ProductOfferStatus.SUSPENDED,
+              suspendedAt: now,
+              suspensionReason: 'Vendor withdrew application',
+            },
+          });
+          await tx.auditLog.createMany({
+            data: affectedOffers.map((offer) => ({
+              actorId,
+              action: 'OFFER_SUSPENDED',
+              entityType: 'ProductOffer',
+              entityId: offer.id,
+              before: { status: offer.status },
+              after: {
+                status: ProductOfferStatus.SUSPENDED,
+                reason: 'Vendor withdrew application',
+                trigger: 'VENDOR_APPLICATION_WITHDRAWN',
+              },
+              ip: meta.ip ?? null,
+              userAgent: meta.userAgent ?? null,
+            })),
+          });
+        }
       }
 
       const updated = await tx.vendorApplication.findUniqueOrThrow({
@@ -733,6 +770,44 @@ export class VendorsService {
             ip: meta.ip ?? null,
             userAgent: meta.userAgent ?? null,
           },
+        });
+      }
+
+      const affectedOffers = await tx.productOffer.findMany({
+        where: {
+          sellerProfileId: id,
+          status: { in: [ProductOfferStatus.ACTIVE, ProductOfferStatus.PENDING_REVIEW] },
+        },
+        select: { id: true, status: true },
+      });
+      if (affectedOffers.length > 0) {
+        await tx.productOffer.updateMany({
+          where: {
+            id: { in: affectedOffers.map((o) => o.id) },
+            status: { in: [ProductOfferStatus.ACTIVE, ProductOfferStatus.PENDING_REVIEW] },
+          },
+          data: {
+            status: ProductOfferStatus.SUSPENDED,
+            suspendedAt: now,
+            suspendedByUserId: actorId,
+            suspensionReason: parsed.data.reason,
+          },
+        });
+        await tx.auditLog.createMany({
+          data: affectedOffers.map((offer) => ({
+            actorId,
+            action: 'OFFER_SUSPENDED',
+            entityType: 'ProductOffer',
+            entityId: offer.id,
+            before: { status: offer.status },
+            after: {
+              status: ProductOfferStatus.SUSPENDED,
+              reason: parsed.data.reason,
+              trigger: 'VENDOR_SUSPENDED',
+            },
+            ip: meta.ip ?? null,
+            userAgent: meta.userAgent ?? null,
+          })),
         });
       }
 
