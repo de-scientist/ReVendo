@@ -38,7 +38,13 @@ export const MinorUnitsSchema = z
 export type MinorUnits = z.infer<typeof MinorUnitsSchema>;
 
 /** Positive (strictly > 0) minor-unit amount, for prices / charges. */
-export const PositiveMinorUnitsSchema = MinorUnitsSchema.refine((v) => BigInt(v) > 0n, {
+export const PositiveMinorUnitsSchema = MinorUnitsSchema.refine((v) => {
+  try {
+    return BigInt(v) > 0n;
+  } catch {
+    return false;
+  }
+}, {
   message: 'Amount must be greater than zero',
 });
 export type PositiveMinorUnits = z.infer<typeof PositiveMinorUnitsSchema>;
@@ -743,7 +749,10 @@ export type PublicShopListResponse = z.infer<typeof PublicShopListResponseSchema
 export const AdminShopListResponseSchema = paginatedResponse(VendorShopResponseSchema);
 export type AdminShopListResponse = z.infer<typeof AdminShopListResponseSchema>;
 
-export const PublicShopProductsResponseSchema = paginatedResponse(z.never());
+import { PublicShopOfferItemSchema } from './offers';
+
+export const PublicShopProductsResponseSchema = paginatedResponse(PublicShopOfferItemSchema);
 export type PublicShopProductsResponse = z.infer<typeof PublicShopProductsResponseSchema>;
 
 export * from './catalogue';
+export * from './offers';
