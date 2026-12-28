@@ -745,3 +745,5 @@ export type AdminShopListResponse = z.infer<typeof AdminShopListResponseSchema>;
 
 export const PublicShopProductsResponseSchema = paginatedResponse(z.never());
 export type PublicShopProductsResponse = z.infer<typeof PublicShopProductsResponseSchema>;
+
+export * from './catalogue';
