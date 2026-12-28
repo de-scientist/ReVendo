@@ -1,4 +1,11 @@
 import {
+  AdminListVendorApplicationsQuerySchema,
+  CreateVendorApplicationRequestSchema,
+  RejectVendorApplicationRequestSchema,
+  SuspendVendorRequestSchema,
+  UpdateVendorApplicationRequestSchema,
+  VendorApplicationStatusSchema,
+  WithdrawVendorApplicationRequestSchema,
   AccountCapabilitySchema,
   AccountSessionSummarySchema,
   AccountSessionsResponseSchema,
@@ -326,5 +333,77 @@ describe('Account recovery contracts (Phase 2.4)', () => {
     }
 
     expect(RecoveryMessageResponseSchema.safeParse({ message: 'ok' }).success).toBe(true);
+  });
+});
+
+describe('Vendor onboarding contracts (Phase 3.1)', () => {
+  it('validates VendorApplicationStatusSchema', () => {
+    for (const status of [
+      'DRAFT',
+      'PENDING_REVIEW',
+      'APPROVED',
+      'REJECTED',
+      'SUSPENDED',
+      'WITHDRAWN',
+    ]) {
+      expect(VendorApplicationStatusSchema.safeParse(status).success).toBe(true);
+    }
+    expect(VendorApplicationStatusSchema.safeParse('ACTIVE').success).toBe(false);
+  });
+
+  it('validates CreateVendorApplicationRequestSchema and rejects privileged/unknown fields', () => {
+    const valid = CreateVendorApplicationRequestSchema.parse({
+      businessName: '  Nairobi Silicon Hub  ',
+      businessDescription: 'Enterprise laptops, servers, and networking gear in Nairobi.',
+      businessLocation: 'Kimathi Street, 3rd Floor',
+      county: 'Nairobi',
+      town: 'Nairobi',
+      businessEmail: 'Sales@NairobiSilicon.co.ke',
+      businessPhone: '0712345678',
+      supportingDocuments: [{ label: 'Business Permit', reference: 'permits/2026/001' }],
+    });
+
+    expect(valid.businessName).toBe('Nairobi Silicon Hub');
+    expect(valid.businessEmail).toBe('sales@nairobsilicon.co.ke'.replace('bs', 'bis'));
+
+    for (const bad of [
+      {
+        businessName: 'Nairobi Silicon Hub',
+        businessDescription: 'Enterprise laptops and networking gear.',
+        businessLocation: 'Kimathi Street',
+        county: 'Nairobi',
+        town: 'Nairobi',
+        status: 'APPROVED',
+      },
+      {
+        businessName: 'Nairobi Silicon Hub',
+        businessDescription: 'Enterprise laptops and networking gear.',
+        businessLocation: 'Kimathi Street',
+        county: 'Nairobi',
+        town: 'Nairobi',
+        userId: 'user_123',
+      },
+    ]) {
+      expect(CreateVendorApplicationRequestSchema.safeParse(bad).success).toBe(false);
+    }
+  });
+
+  it('validates UpdateVendorApplicationRequestSchema requires at least one field', () => {
+    expect(UpdateVendorApplicationRequestSchema.safeParse({}).success).toBe(false);
+    expect(
+      UpdateVendorApplicationRequestSchema.safeParse({ town: 'Westlands' }).success,
+    ).toBe(true);
+  });
+
+  it('validates Reject, Suspend, Withdraw, and Admin query schemas', () => {
+    expect(RejectVendorApplicationRequestSchema.safeParse({ reason: 'Incomplete' }).success).toBe(
+      true,
+    );
+    expect(RejectVendorApplicationRequestSchema.safeParse({ reason: 'no' }).success).toBe(false);
+    expect(SuspendVendorRequestSchema.safeParse({ reason: 'Policy violation' }).success).toBe(true);
+    expect(WithdrawVendorApplicationRequestSchema.safeParse({}).success).toBe(true);
+    expect(
+      AdminListVendorApplicationsQuerySchema.parse({ page: '2', status: 'PENDING_REVIEW' }),
+    ).toEqual({ page: 2, pageSize: 20, status: 'PENDING_REVIEW' });
   });
 });

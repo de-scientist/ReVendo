@@ -9,6 +9,7 @@ import { DatabaseModule } from './database/database.module';
 import { EmailModule } from './email/email.module';
 import { HealthModule } from './health/health.module';
 import { IdentityModule } from './identity/identity.module';
+import { VendorsModule } from './vendors/vendors.module';
 
 /**
  * Phase 1 + Phase 2.1 + Phase 2.2 module graph.
@@ -26,6 +27,7 @@ import { IdentityModule } from './identity/identity.module';
     AuthModule,
     AuthorizationModule,
     AccountModule,
+    VendorsModule,
   ],
   providers: [
     {

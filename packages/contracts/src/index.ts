@@ -289,3 +289,173 @@ export const AccountSessionsResponseSchema = z.object({
   sessions: z.array(AccountSessionSummarySchema),
 });
 export type AccountSessionsResponse = z.infer<typeof AccountSessionsResponseSchema>;
+
+// ---------------------------------------------------------------- vendor onboarding (Phase 3.1)
+export const VendorApplicationStatusSchema = z.enum([
+  'DRAFT',
+  'PENDING_REVIEW',
+  'APPROVED',
+  'REJECTED',
+  'SUSPENDED',
+  'WITHDRAWN',
+]);
+export type VendorApplicationStatus = z.infer<typeof VendorApplicationStatusSchema>;
+
+export const SupportingDocumentSchema = z
+  .object({
+    label: z
+      .string()
+      .trim()
+      .min(1, 'Document label is required')
+      .max(100, 'Document label must be at most 100 characters'),
+    reference: z
+      .string()
+      .trim()
+      .min(1, 'Document reference is required')
+      .max(500, 'Document reference must be at most 500 characters'),
+  })
+  .strict();
+export type SupportingDocument = z.infer<typeof SupportingDocumentSchema>;
+
+const VendorApplicationFields = {
+  businessName: z
+    .string()
+    .trim()
+    .min(2, 'Business name must be at least 2 characters')
+    .max(120, 'Business name must be at most 120 characters'),
+  businessDescription: z
+    .string()
+    .trim()
+    .min(10, 'Business description must be at least 10 characters')
+    .max(2000, 'Business description must be at most 2000 characters'),
+  businessLocation: z
+    .string()
+    .trim()
+    .min(2, 'Business location must be at least 2 characters')
+    .max(160, 'Business location must be at most 160 characters'),
+  county: z
+    .string()
+    .trim()
+    .min(2, 'County must be at least 2 characters')
+    .max(80, 'County must be at most 80 characters'),
+  town: z
+    .string()
+    .trim()
+    .min(2, 'Town must be at least 2 characters')
+    .max(80, 'Town must be at most 80 characters'),
+  businessEmail: EmailSchema.nullable().optional(),
+  businessPhone: z.string().trim().min(1).max(30).nullable().optional(),
+  businessRegistrationNumber: z
+    .string()
+    .trim()
+    .min(2, 'Business registration number must be at least 2 characters')
+    .max(100, 'Business registration number must be at most 100 characters')
+    .nullable()
+    .optional(),
+  supportingDocuments: z.array(SupportingDocumentSchema).max(10).nullable().optional(),
+};
+
+export const CreateVendorApplicationRequestSchema = z.object(VendorApplicationFields).strict();
+export type CreateVendorApplicationRequest = z.infer<typeof CreateVendorApplicationRequestSchema>;
+
+export const UpdateVendorApplicationRequestSchema = z
+  .object(VendorApplicationFields)
+  .partial()
+  .strict()
+  .refine((data) => Object.keys(data).length > 0, {
+    message: 'At least one field must be provided to update the application',
+  });
+export type UpdateVendorApplicationRequest = z.infer<typeof UpdateVendorApplicationRequestSchema>;
+
+export const RejectVendorApplicationRequestSchema = z
+  .object({
+    reason: z
+      .string()
+      .trim()
+      .min(5, 'Rejection reason must be at least 5 characters')
+      .max(500, 'Rejection reason must be at most 500 characters'),
+  })
+  .strict();
+export type RejectVendorApplicationRequest = z.infer<typeof RejectVendorApplicationRequestSchema>;
+
+export const SuspendVendorRequestSchema = z
+  .object({
+    reason: z
+      .string()
+      .trim()
+      .min(5, 'Suspension reason must be at least 5 characters')
+      .max(500, 'Suspension reason must be at most 500 characters'),
+  })
+  .strict();
+export type SuspendVendorRequest = z.infer<typeof SuspendVendorRequestSchema>;
+
+export const WithdrawVendorApplicationRequestSchema = z
+  .object({
+    reason: z
+      .string()
+      .trim()
+      .min(3, 'Withdrawal reason must be at least 3 characters')
+      .max(500, 'Withdrawal reason must be at most 500 characters')
+      .optional(),
+  })
+  .strict();
+export type WithdrawVendorApplicationRequest = z.infer<typeof WithdrawVendorApplicationRequestSchema>;
+
+export const AdminListVendorApplicationsQuerySchema = PaginationInputSchema.extend({
+  status: VendorApplicationStatusSchema.optional(),
+}).strict();
+export type AdminListVendorApplicationsQuery = z.infer<
+  typeof AdminListVendorApplicationsQuerySchema
+>;
+
+export const VendorApplicantSummarySchema = z.object({
+  id: z.string().min(1),
+  displayName: DisplayNameSchema,
+  email: EmailSchema,
+  phone: KenyaPhoneSchema.nullable(),
+});
+export type VendorApplicantSummary = z.infer<typeof VendorApplicantSummarySchema>;
+
+export const VendorApplicationResponseSchema = z.object({
+  id: z.string().min(1),
+  userId: z.string().min(1),
+  applicant: VendorApplicantSummarySchema,
+  businessName: z.string().min(1),
+  businessDescription: z.string().min(1),
+  businessLocation: z.string().min(1),
+  county: z.string().min(1),
+  town: z.string().min(1),
+  businessEmail: EmailSchema.nullable(),
+  businessPhone: KenyaPhoneSchema.nullable(),
+  businessRegistrationNumber: z.string().nullable(),
+  supportingDocuments: z.array(SupportingDocumentSchema).nullable(),
+  status: VendorApplicationStatusSchema,
+  submittedAt: z.string().datetime({ offset: true }).nullable(),
+  reviewedAt: z.string().datetime({ offset: true }).nullable(),
+  reviewedByUserId: z.string().nullable(),
+  rejectionReason: z.string().nullable(),
+  suspensionReason: z.string().nullable(),
+  withdrawalReason: z.string().nullable(),
+  withdrawnAt: z.string().datetime({ offset: true }).nullable(),
+  createdAt: z.string().datetime({ offset: true }),
+  updatedAt: z.string().datetime({ offset: true }),
+});
+export type VendorApplicationResponse = z.infer<typeof VendorApplicationResponseSchema>;
+
+export const AdminVendorApplicationListResponseSchema = paginatedResponse(
+  VendorApplicationResponseSchema,
+);
+export type AdminVendorApplicationListResponse = z.infer<
+  typeof AdminVendorApplicationListResponseSchema
+>;
+
+export const SellerProfileSummarySchema = z.object({
+  id: z.string().min(1),
+  userId: z.string().min(1),
+  shopName: z.string().min(1),
+  bio: z.string().nullable(),
+  status: SellerStatusSchema,
+  createdAt: z.string().datetime({ offset: true }),
+  updatedAt: z.string().datetime({ offset: true }),
+});
+export type SellerProfileSummary = z.infer<typeof SellerProfileSummarySchema>;

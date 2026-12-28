@@ -49,6 +49,15 @@ enum SellerStatus {
   SUSPENDED
 }
 
+enum VendorApplicationStatus {
+  DRAFT
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+  SUSPENDED
+  WITHDRAWN
+}
+
 enum ProductCondition {
   NEW
   LIKE_NEW
@@ -81,10 +90,12 @@ model User {
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
 
-  sellerProfile SellerProfile?
-  sessions      Session[]
-  accountTokens AccountToken[]
-  auditLogs     AuditLog[]     @relation("AuditActor")
+  sellerProfile             SellerProfile?
+  vendorApplication         VendorApplication?
+  reviewedVendorApplications VendorApplication[] @relation("VendorApplicationReviewer")
+  sessions                  Session[]
+  accountTokens             AccountToken[]
+  auditLogs                 AuditLog[]          @relation("AuditActor")
 
   @@index([role, createdAt])
   @@index([status, createdAt])
@@ -103,6 +114,35 @@ model SellerProfile {
   products Product[]
 
   @@index([status, createdAt])
+}
+
+model VendorApplication {
+  id                         String                  @id @default(cuid()) @db.VarChar(30)
+  userId                     String                  @unique @db.VarChar(30)
+  user                       User                    @relation(fields: [userId], references: [id], onDelete: Restrict)
+  businessName               String                  @db.VarChar(120)
+  businessDescription        String                  @db.Text
+  businessLocation           String                  @db.VarChar(160)
+  county                     String                  @db.VarChar(80)
+  town                       String                  @db.VarChar(80)
+  businessEmail              String?                 @db.VarChar(255)
+  businessPhone              String?                 @db.VarChar(20)
+  businessRegistrationNumber String?                 @db.VarChar(100)
+  supportingDocuments        Json?
+  status                     VendorApplicationStatus @default(DRAFT)
+  submittedAt                DateTime?
+  reviewedAt                 DateTime?
+  reviewedByUserId           String?                 @db.VarChar(30)
+  reviewedBy                 User?                   @relation("VendorApplicationReviewer", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+  rejectionReason            String?                 @db.VarChar(500)
+  suspensionReason           String?                 @db.VarChar(500)
+  withdrawalReason           String?                 @db.VarChar(500)
+  withdrawnAt                DateTime?
+  createdAt                  DateTime                @default(now())
+  updatedAt                  DateTime                @updatedAt
+
+  @@index([status, createdAt])
+  @@index([county, town])
 }
 
 model Category {
