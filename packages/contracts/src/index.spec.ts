@@ -1,11 +1,27 @@
 import {
+  AdminListShopsQuerySchema,
   AdminListVendorApplicationsQuerySchema,
+  CloseShopRequestSchema,
+  CreateShopRequestSchema,
   CreateVendorApplicationRequestSchema,
+  MediaReferenceIdSchema,
+  PublicListShopsQuerySchema,
+  PublicShopDetailSchema,
+  PublicShopProductsResponseSchema,
+  PublicShopSummarySchema,
+  ReactivateShopRequestSchema,
+  ReinstateVendorRequestSchema,
   RejectVendorApplicationRequestSchema,
+  ShopSlugSchema,
+  ShopStatusSchema,
+  SuspendShopRequestSchema,
   SuspendVendorRequestSchema,
+  UpdateShopRequestSchema,
   UpdateVendorApplicationRequestSchema,
   VendorApplicationStatusSchema,
   WithdrawVendorApplicationRequestSchema,
+  isReservedShopSlug,
+  normalizeShopSlug,
   AccountCapabilitySchema,
   AccountSessionSummarySchema,
   AccountSessionsResponseSchema,
@@ -405,5 +421,124 @@ describe('Vendor onboarding contracts (Phase 3.1)', () => {
     expect(
       AdminListVendorApplicationsQuerySchema.parse({ page: '2', status: 'PENDING_REVIEW' }),
     ).toEqual({ page: 2, pageSize: 20, status: 'PENDING_REVIEW' });
+  });
+});
+
+describe('Vendor shop contracts (Phase 3.2)', () => {
+  it('validates ShopStatusSchema', () => {
+    for (const status of ['DRAFT', 'ACTIVE', 'SUSPENDED', 'CLOSED']) {
+      expect(ShopStatusSchema.safeParse(status).success).toBe(true);
+    }
+    expect(ShopStatusSchema.safeParse('PENDING').success).toBe(false);
+  });
+
+  it('normalizes slugs and rejects reserved or malformed slugs', () => {
+    expect(normalizeShopSlug('  Nairobi Silicon Hub! ')).toBe('nairobi-silicon-hub');
+    expect(normalizeShopSlug('---A & B   Tech---')).toBe('a-b-tech');
+    expect(isReservedShopSlug('admin')).toBe(true);
+    expect(isReservedShopSlug('API')).toBe(true);
+    expect(isReservedShopSlug('nairobi-silicon-hub')).toBe(false);
+
+    expect(ShopSlugSchema.parse('  Nairobi-Tech-Hub ')).toBe('nairobi-tech-hub');
+    for (const bad of ['ab', 'admin', 'vendors', 'shops', 'checkout', 'a--b', '-abc', 'abc-', 'a_b']) {
+      expect(ShopSlugSchema.safeParse(bad).success).toBe(false);
+    }
+  });
+
+  it('validates MediaReferenceIdSchema and rejects URLs or traversal', () => {
+    expect(MediaReferenceIdSchema.safeParse('shops/logo_nairobi_01').success).toBe(true);
+    expect(MediaReferenceIdSchema.safeParse('asset-12345').success).toBe(true);
+    for (const bad of [
+      'https://example.com/logo.png',
+      'http://cdn.local/banner.jpg',
+      '//evil.com/x.png',
+      '../secret/file',
+      'shops//logo',
+      'ab',
+    ]) {
+      expect(MediaReferenceIdSchema.safeParse(bad).success).toBe(false);
+    }
+  });
+
+  it('validates CreateShopRequestSchema and UpdateShopRequestSchema and rejects privileged fields', () => {
+    expect(CreateShopRequestSchema.safeParse({}).success).toBe(true);
+    expect(
+      CreateShopRequestSchema.parse({
+        name: '  Kimathi Servers Ltd ',
+        slug: 'kimathi-servers',
+        county: 'Nairobi',
+        town: 'Nairobi',
+        publicEmail: 'Shop@KimathiServers.co.ke',
+      }),
+    ).toEqual({
+      name: 'Kimathi Servers Ltd',
+      slug: 'kimathi-servers',
+      county: 'Nairobi',
+      town: 'Nairobi',
+      publicEmail: 'shop@kimathiservers.co.ke',
+    });
+
+    expect(UpdateShopRequestSchema.safeParse({}).success).toBe(false);
+    for (const bad of [
+      { name: 'Valid Shop', status: 'ACTIVE' },
+      { name: 'Valid Shop', sellerProfileId: 'sp_1' },
+      { name: 'Valid Shop', suspensionReason: 'none' },
+      { name: 'Valid Shop', publishedAt: new Date().toISOString() },
+    ]) {
+      expect(CreateShopRequestSchema.safeParse(bad).success).toBe(false);
+      expect(UpdateShopRequestSchema.safeParse(bad).success).toBe(false);
+    }
+  });
+
+  it('validates moderation, reinstatement, and query schemas', () => {
+    expect(CloseShopRequestSchema.safeParse({}).success).toBe(true);
+    expect(SuspendShopRequestSchema.safeParse({ reason: 'Counterfeit listing' }).success).toBe(true);
+    expect(SuspendShopRequestSchema.safeParse({ reason: 'no' }).success).toBe(false);
+    expect(ReactivateShopRequestSchema.safeParse({ reason: 'Resolved' }).success).toBe(true);
+    expect(ReinstateVendorRequestSchema.safeParse({ reason: 'Appeal approved' }).success).toBe(true);
+
+    expect(
+      PublicListShopsQuerySchema.parse({ page: '1', county: 'Nairobi', sort: 'name_asc' }),
+    ).toEqual({ page: 1, pageSize: 20, county: 'Nairobi', sort: 'name_asc' });
+    expect(
+      AdminListShopsQuerySchema.parse({ page: '2', status: 'SUSPENDED' }),
+    ).toEqual({ page: 2, pageSize: 20, status: 'SUSPENDED' });
+
+    const now = new Date().toISOString();
+    expect(
+      PublicShopSummarySchema.safeParse({
+        id: 'shop_1',
+        name: 'Kimathi Servers',
+        slug: 'kimathi-servers',
+        shortDescription: null,
+        logoMediaId: null,
+        county: 'Nairobi',
+        town: 'Nairobi',
+        publishedAt: now,
+        vendor: { displayName: 'Amina Hassan' },
+      }).success,
+    ).toBe(true);
+    expect(
+      PublicShopDetailSchema.safeParse({
+        id: 'shop_1',
+        name: 'Kimathi Servers',
+        slug: 'kimathi-servers',
+        shortDescription: null,
+        description: null,
+        logoMediaId: null,
+        bannerMediaId: null,
+        county: 'Nairobi',
+        town: 'Nairobi',
+        publicEmail: null,
+        publicPhone: null,
+        publishedAt: now,
+        createdAt: now,
+        updatedAt: now,
+        vendor: { displayName: 'Amina Hassan' },
+      }).success,
+    ).toBe(true);
+    expect(
+      PublicShopProductsResponseSchema.safeParse({ data: [], page: 1, pageSize: 20, total: 0 }).success,
+    ).toBe(true);
   });
 });

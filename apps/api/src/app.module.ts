@@ -9,6 +9,7 @@ import { DatabaseModule } from './database/database.module';
 import { EmailModule } from './email/email.module';
 import { HealthModule } from './health/health.module';
 import { IdentityModule } from './identity/identity.module';
+import { ShopsModule } from './shops/shops.module';
 import { VendorsModule } from './vendors/vendors.module';
 
 /**
@@ -28,6 +29,7 @@ import { VendorsModule } from './vendors/vendors.module';
     AuthorizationModule,
     AccountModule,
     VendorsModule,
+    ShopsModule,
   ],
   providers: [
     {

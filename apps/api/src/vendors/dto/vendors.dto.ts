@@ -166,6 +166,14 @@ export class SuspendVendorDto {
   reason!: string;
 }
 
+export class ReinstateVendorDto {
+  @Transform(trimString)
+  @IsString()
+  @MinLength(5)
+  @MaxLength(500)
+  reason!: string;
+}
+
 export class WithdrawVendorApplicationDto {
   @IsOptional()
   @Transform(trimString)

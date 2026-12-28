@@ -5,11 +5,18 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, SellerStatus, UserStatus, VendorApplicationStatus } from '@prisma/client';
+import {
+  Prisma,
+  SellerStatus,
+  ShopStatus,
+  UserStatus,
+  VendorApplicationStatus,
+} from '@prisma/client';
 import {
   AdminListVendorApplicationsQuerySchema,
   AdminVendorApplicationListResponse,
   CreateVendorApplicationRequestSchema,
+  ReinstateVendorRequestSchema,
   RejectVendorApplicationRequestSchema,
   SellerProfileSummary,
   SupportingDocument,
@@ -24,6 +31,7 @@ import { PrismaService } from '../database/prisma.service';
 import {
   AdminListVendorApplicationsQueryDto,
   CreateVendorApplicationDto,
+  ReinstateVendorDto,
   RejectVendorApplicationDto,
   SuspendVendorDto,
   UpdateVendorApplicationDto,
@@ -398,11 +406,29 @@ export class VendorsService {
         throw new ConflictException('Vendor application could not be withdrawn');
       }
 
-      // If the vendor was already approved, revoke VENDOR capability immediately.
-      await tx.sellerProfile.updateMany({
-        where: { userId: actorId, status: SellerStatus.APPROVED },
-        data: { status: SellerStatus.SUSPENDED },
+      // If the vendor was already approved, revoke VENDOR capability immediately
+      // and suspend any active/draft shop so it is no longer publicly visible.
+      const suspendedSeller = await tx.sellerProfile.findUnique({
+        where: { userId: actorId },
+        select: { id: true, status: true },
       });
+      if (suspendedSeller && suspendedSeller.status === SellerStatus.APPROVED) {
+        await tx.sellerProfile.updateMany({
+          where: { id: suspendedSeller.id, status: SellerStatus.APPROVED },
+          data: { status: SellerStatus.SUSPENDED },
+        });
+        await tx.shop.updateMany({
+          where: {
+            sellerProfileId: suspendedSeller.id,
+            status: { in: [ShopStatus.DRAFT, ShopStatus.ACTIVE] },
+          },
+          data: {
+            status: ShopStatus.SUSPENDED,
+            suspendedAt: now,
+            suspensionReason: 'Vendor withdrew application',
+          },
+        });
+      }
 
       const updated = await tx.vendorApplication.findUniqueOrThrow({
         where: { id: existing.id },
@@ -676,6 +702,40 @@ export class VendorsService {
         },
       });
 
+      const affectedShop = await tx.shop.findUnique({
+        where: { sellerProfileId: id },
+        select: { id: true, status: true },
+      });
+      if (
+        affectedShop &&
+        (affectedShop.status === ShopStatus.DRAFT || affectedShop.status === ShopStatus.ACTIVE)
+      ) {
+        await tx.shop.updateMany({
+          where: {
+            id: affectedShop.id,
+            status: { in: [ShopStatus.DRAFT, ShopStatus.ACTIVE] },
+          },
+          data: {
+            status: ShopStatus.SUSPENDED,
+            suspendedAt: now,
+            suspendedByUserId: actorId,
+            suspensionReason: parsed.data.reason,
+          },
+        });
+        await tx.auditLog.create({
+          data: {
+            actorId,
+            action: 'SHOP_SUSPENDED',
+            entityType: 'Shop',
+            entityId: affectedShop.id,
+            before: { status: affectedShop.status },
+            after: { status: ShopStatus.SUSPENDED, reason: parsed.data.reason },
+            ip: meta.ip ?? null,
+            userAgent: meta.userAgent ?? null,
+          },
+        });
+      }
+
       const updatedSeller = await tx.sellerProfile.findUniqueOrThrow({
         where: { id },
         select: {
@@ -697,6 +757,104 @@ export class VendorsService {
           entityId: id,
           before: { status: seller.status },
           after: { status: SellerStatus.SUSPENDED, reason: parsed.data.reason },
+          ip: meta.ip ?? null,
+          userAgent: meta.userAgent ?? null,
+        },
+      });
+
+      return {
+        id: updatedSeller.id,
+        userId: updatedSeller.userId,
+        shopName: updatedSeller.shopName,
+        bio: updatedSeller.bio,
+        status: updatedSeller.status,
+        createdAt: updatedSeller.createdAt.toISOString(),
+        updatedAt: updatedSeller.updatedAt.toISOString(),
+      };
+    });
+  }
+
+  async reinstateVendorAdmin(
+    actorId: string,
+    vendorId: string,
+    dto: ReinstateVendorDto,
+    meta: RequestMetadata = {},
+  ): Promise<SellerProfileSummary> {
+    const id = this.validateId(vendorId, 'Vendor');
+    const parsed = ReinstateVendorRequestSchema.safeParse({ reason: dto.reason });
+    if (!parsed.success) {
+      throw new BadRequestException(
+        parsed.error.issues[0]?.message ?? 'Invalid reinstatement reason',
+      );
+    }
+
+    const now = new Date();
+    return this.prisma.$transaction(async (tx) => {
+      const seller = await tx.sellerProfile.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          userId: true,
+          status: true,
+          user: { select: { status: true } },
+        },
+      });
+      if (!seller) {
+        throw new NotFoundException('Vendor not found');
+      }
+      if (seller.userId === actorId) {
+        throw new ForbiddenException('Administrators cannot reinstate their own vendor account');
+      }
+      if (seller.user.status !== UserStatus.ACTIVE) {
+        throw new ConflictException(
+          'Cannot reinstate vendor while user account is not active',
+        );
+      }
+
+      const transitioned = await tx.sellerProfile.updateMany({
+        where: { id, status: SellerStatus.SUSPENDED },
+        data: { status: SellerStatus.APPROVED },
+      });
+      if (transitioned.count < 1) {
+        throw new ConflictException(
+          `Vendor cannot be reinstated from ${seller.status} state`,
+        );
+      }
+
+      await tx.vendorApplication.updateMany({
+        where: {
+          userId: seller.userId,
+          status: VendorApplicationStatus.SUSPENDED,
+        },
+        data: {
+          status: VendorApplicationStatus.APPROVED,
+          suspensionReason: null,
+          reviewedAt: now,
+          reviewedByUserId: actorId,
+        },
+      });
+
+      const updatedSeller = await tx.sellerProfile.findUniqueOrThrow({
+        where: { id },
+        select: {
+          id: true,
+          userId: true,
+          shopName: true,
+          bio: true,
+          status: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          actorId,
+          action: 'VENDOR_REINSTATED',
+          entityType: 'SellerProfile',
+          entityId: id,
+          before: { status: seller.status },
+          after: { status: SellerStatus.APPROVED, reason: parsed.data.reason },
           ip: meta.ip ?? null,
           userAgent: meta.userAgent ?? null,
         },

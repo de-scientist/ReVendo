@@ -26,6 +26,7 @@ import { CapabilitiesGuard } from '../authorization/capabilities.guard';
 import { CurrentAuth } from '../authorization/current-auth.decorator';
 import {
   AdminListVendorApplicationsQueryDto,
+  ReinstateVendorDto,
   RejectVendorApplicationDto,
   SuspendVendorDto,
 } from './dto/vendors.dto';
@@ -98,6 +99,24 @@ export class AdminVendorsController {
     @Req() req: Request,
   ): Promise<SellerProfileSummary> {
     return this.vendorsService.suspendVendorAdmin(
+      auth.user.id,
+      vendorId,
+      dto,
+      extractMeta(req),
+    );
+  }
+
+  @Post(':vendorId/reinstate')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(CsrfGuard, SessionAuthGuard, CapabilitiesGuard)
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  reinstateVendor(
+    @CurrentAuth() auth: AuthenticatedContext,
+    @Param('vendorId') vendorId: string,
+    @Body() dto: ReinstateVendorDto,
+    @Req() req: Request,
+  ): Promise<SellerProfileSummary> {
+    return this.vendorsService.reinstateVendorAdmin(
       auth.user.id,
       vendorId,
       dto,

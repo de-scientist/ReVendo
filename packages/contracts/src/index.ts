@@ -459,3 +459,289 @@ export const SellerProfileSummarySchema = z.object({
   updatedAt: z.string().datetime({ offset: true }),
 });
 export type SellerProfileSummary = z.infer<typeof SellerProfileSummarySchema>;
+
+export const ReinstateVendorRequestSchema = z
+  .object({
+    reason: z
+      .string()
+      .trim()
+      .min(5, 'Reinstatement reason must be at least 5 characters')
+      .max(500, 'Reinstatement reason must be at most 500 characters'),
+  })
+  .strict();
+export type ReinstateVendorRequest = z.infer<typeof ReinstateVendorRequestSchema>;
+
+// ---------------------------------------------------------------- vendor shops (Phase 3.2)
+export const ShopStatusSchema = z.enum(['DRAFT', 'ACTIVE', 'SUSPENDED', 'CLOSED']);
+export type ShopStatus = z.infer<typeof ShopStatusSchema>;
+
+/**
+ * Reserved shop slugs that collide with ReVendo web routes, API namespaces,
+ * or platform-owned identities.
+ */
+export const RESERVED_SHOP_SLUGS = [
+  'admin',
+  'api',
+  'auth',
+  'account',
+  'accounts',
+  'vendors',
+  'vendor',
+  'shops',
+  'shop',
+  'products',
+  'product',
+  'categories',
+  'category',
+  'checkout',
+  'cart',
+  'orders',
+  'order',
+  'payments',
+  'payment',
+  'support',
+  'help',
+  'health',
+  'status',
+  'login',
+  'register',
+  'logout',
+  'verify',
+  'reset-password',
+  'settings',
+  'dashboard',
+  'me',
+  'search',
+  'about',
+  'contact',
+  'terms',
+  'privacy',
+  'legal',
+  'static',
+  'assets',
+  'public',
+  'media',
+  'uploads',
+  'www',
+  'app',
+  'revendo',
+  'jb-mercantile',
+  '_next',
+  'favicon',
+  'robots',
+  'sitemap',
+] as const;
+
+const RESERVED_SHOP_SLUG_SET = new Set<string>(RESERVED_SHOP_SLUGS);
+
+export function normalizeShopSlug(input: string): string {
+  return input
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+export function isReservedShopSlug(slug: string): boolean {
+  return RESERVED_SHOP_SLUG_SET.has(normalizeShopSlug(slug));
+}
+
+export const ShopSlugSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(3, 'Shop slug must be at least 3 characters')
+  .max(80, 'Shop slug must be at most 80 characters')
+  .regex(
+    /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
+    'Shop slug may only contain lowercase letters, numbers, and single hyphens',
+  )
+  .refine((slug) => !isReservedShopSlug(slug), 'This shop slug is reserved');
+export type ShopSlug = z.infer<typeof ShopSlugSchema>;
+
+export const ShopNameSchema = z
+  .string()
+  .trim()
+  .min(2, 'Shop name must be at least 2 characters')
+  .max(120, 'Shop name must be at most 120 characters');
+
+export const ShopShortDescriptionSchema = z
+  .string()
+  .trim()
+  .min(5, 'Short description must be at least 5 characters')
+  .max(280, 'Short description must be at most 280 characters');
+
+export const ShopDescriptionSchema = z
+  .string()
+  .trim()
+  .min(10, 'Description must be at least 10 characters')
+  .max(5000, 'Description must be at most 5000 characters');
+
+export const ShopLocationFieldSchema = z
+  .string()
+  .trim()
+  .min(2, 'Location field must be at least 2 characters')
+  .max(80, 'Location field must be at most 80 characters');
+
+/**
+ * Provider-agnostic opaque media asset reference.
+ * Rejects arbitrary URLs, schemes, and path traversal; compatible with future Cloudinary public IDs.
+ */
+export const MediaReferenceIdSchema = z
+  .string()
+  .trim()
+  .min(3, 'Media reference must be at least 3 characters')
+  .max(120, 'Media reference must be at most 120 characters')
+  .regex(
+    /^[a-zA-Z0-9][a-zA-Z0-9/_-]*[a-zA-Z0-9]$/,
+    'Media reference must be an opaque asset identifier, not a URL',
+  )
+  .refine(
+    (val) => !val.includes('..') && !val.includes('//'),
+    'Media reference must not contain path traversal or empty segments',
+  );
+
+const ShopEditableFields = {
+  name: ShopNameSchema,
+  slug: ShopSlugSchema,
+  shortDescription: ShopShortDescriptionSchema.nullable(),
+  description: ShopDescriptionSchema.nullable(),
+  logoMediaId: MediaReferenceIdSchema.nullable(),
+  bannerMediaId: MediaReferenceIdSchema.nullable(),
+  county: ShopLocationFieldSchema.nullable(),
+  town: ShopLocationFieldSchema.nullable(),
+  publicEmail: EmailSchema.nullable(),
+  publicPhone: z.string().trim().min(1).max(30).nullable(),
+};
+
+export const CreateShopRequestSchema = z.object(ShopEditableFields).partial().strict();
+export type CreateShopRequest = z.infer<typeof CreateShopRequestSchema>;
+
+export const UpdateShopRequestSchema = z
+  .object(ShopEditableFields)
+  .partial()
+  .strict()
+  .refine((data) => Object.keys(data).length > 0, {
+    message: 'At least one field must be provided to update the shop',
+  });
+export type UpdateShopRequest = z.infer<typeof UpdateShopRequestSchema>;
+
+export const CloseShopRequestSchema = z
+  .object({
+    reason: z
+      .string()
+      .trim()
+      .min(3, 'Close reason must be at least 3 characters')
+      .max(500, 'Close reason must be at most 500 characters')
+      .optional(),
+  })
+  .strict();
+export type CloseShopRequest = z.infer<typeof CloseShopRequestSchema>;
+
+export const SuspendShopRequestSchema = z
+  .object({
+    reason: z
+      .string()
+      .trim()
+      .min(5, 'Suspension reason must be at least 5 characters')
+      .max(500, 'Suspension reason must be at most 500 characters'),
+  })
+  .strict();
+export type SuspendShopRequest = z.infer<typeof SuspendShopRequestSchema>;
+
+export const ReactivateShopRequestSchema = z
+  .object({
+    reason: z
+      .string()
+      .trim()
+      .min(3, 'Reactivation reason must be at least 3 characters')
+      .max(500, 'Reactivation reason must be at most 500 characters')
+      .optional(),
+  })
+  .strict();
+export type ReactivateShopRequest = z.infer<typeof ReactivateShopRequestSchema>;
+
+export const ShopSortSchema = z.enum(['newest', 'name_asc', 'name_desc']).default('newest');
+export type ShopSort = z.infer<typeof ShopSortSchema>;
+
+export const PublicListShopsQuerySchema = PaginationInputSchema.extend({
+  county: z.string().trim().min(1).max(80).optional(),
+  town: z.string().trim().min(1).max(80).optional(),
+  search: z.string().trim().min(1).max(100).optional(),
+  sort: ShopSortSchema,
+}).strict();
+export type PublicListShopsQuery = z.infer<typeof PublicListShopsQuerySchema>;
+
+export const AdminListShopsQuerySchema = PaginationInputSchema.extend({
+  status: ShopStatusSchema.optional(),
+}).strict();
+export type AdminListShopsQuery = z.infer<typeof AdminListShopsQuerySchema>;
+
+export const VendorShopResponseSchema = z.object({
+  id: z.string().min(1),
+  sellerProfileId: z.string().min(1),
+  name: z.string().min(1),
+  slug: z.string().min(1),
+  shortDescription: z.string().nullable(),
+  description: z.string().nullable(),
+  logoMediaId: z.string().nullable(),
+  bannerMediaId: z.string().nullable(),
+  county: z.string().nullable(),
+  town: z.string().nullable(),
+  publicEmail: EmailSchema.nullable(),
+  publicPhone: KenyaPhoneSchema.nullable(),
+  status: ShopStatusSchema,
+  publishedAt: z.string().datetime({ offset: true }).nullable(),
+  suspendedAt: z.string().datetime({ offset: true }).nullable(),
+  suspensionReason: z.string().nullable(),
+  closedAt: z.string().datetime({ offset: true }).nullable(),
+  closedReason: z.string().nullable(),
+  createdAt: z.string().datetime({ offset: true }),
+  updatedAt: z.string().datetime({ offset: true }),
+});
+export type VendorShopResponse = z.infer<typeof VendorShopResponseSchema>;
+
+export const PublicShopVendorSummarySchema = z.object({
+  displayName: DisplayNameSchema,
+});
+
+export const PublicShopSummarySchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  slug: z.string().min(1),
+  shortDescription: z.string().nullable(),
+  logoMediaId: z.string().nullable(),
+  county: z.string().nullable(),
+  town: z.string().nullable(),
+  publishedAt: z.string().datetime({ offset: true }).nullable(),
+  vendor: PublicShopVendorSummarySchema,
+});
+export type PublicShopSummary = z.infer<typeof PublicShopSummarySchema>;
+
+export const PublicShopDetailSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  slug: z.string().min(1),
+  shortDescription: z.string().nullable(),
+  description: z.string().nullable(),
+  logoMediaId: z.string().nullable(),
+  bannerMediaId: z.string().nullable(),
+  county: z.string().nullable(),
+  town: z.string().nullable(),
+  publicEmail: EmailSchema.nullable(),
+  publicPhone: KenyaPhoneSchema.nullable(),
+  publishedAt: z.string().datetime({ offset: true }).nullable(),
+  createdAt: z.string().datetime({ offset: true }),
+  updatedAt: z.string().datetime({ offset: true }),
+  vendor: PublicShopVendorSummarySchema,
+});
+export type PublicShopDetail = z.infer<typeof PublicShopDetailSchema>;
+
+export const PublicShopListResponseSchema = paginatedResponse(PublicShopSummarySchema);
+export type PublicShopListResponse = z.infer<typeof PublicShopListResponseSchema>;
+
+export const AdminShopListResponseSchema = paginatedResponse(VendorShopResponseSchema);
+export type AdminShopListResponse = z.infer<typeof AdminShopListResponseSchema>;
+
+export const PublicShopProductsResponseSchema = paginatedResponse(z.never());
+export type PublicShopProductsResponse = z.infer<typeof PublicShopProductsResponseSchema>;
