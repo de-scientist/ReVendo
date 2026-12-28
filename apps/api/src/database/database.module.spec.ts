@@ -11,6 +11,12 @@ describe('DatabaseModule', () => {
   });
 
   it('provides a single shared PrismaService instance across AppModule and triggers lifecycle hooks', async () => {
+    process.env.NODE_ENV = process.env.NODE_ENV ?? 'test';
+    process.env.DATABASE_URL =
+      process.env.DATABASE_URL ?? 'postgresql://revendo:revendo@localhost:5432/revendo_test';
+    process.env.SESSION_SECRET =
+      process.env.SESSION_SECRET ?? 'unit-test-session-secret-32-chars!!';
+
     const connectSpy = jest.spyOn(PrismaService.prototype, '$connect').mockResolvedValue(undefined);
     const disconnectSpy = jest.spyOn(PrismaService.prototype, '$disconnect').mockResolvedValue(undefined);
     jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);

@@ -15,6 +15,12 @@ describe('IdentityModule & IdentityService', () => {
   });
 
   it('initializes IdentityModule with expected DI providers in AppModule', async () => {
+    process.env.NODE_ENV = process.env.NODE_ENV ?? 'test';
+    process.env.DATABASE_URL =
+      process.env.DATABASE_URL ?? 'postgresql://revendo:revendo@localhost:5432/revendo_test';
+    process.env.SESSION_SECRET =
+      process.env.SESSION_SECRET ?? 'unit-test-session-secret-32-chars!!';
+
     jest.spyOn(PrismaService.prototype, '$connect').mockResolvedValue(undefined);
     jest.spyOn(PrismaService.prototype, '$disconnect').mockResolvedValue(undefined);
     jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
