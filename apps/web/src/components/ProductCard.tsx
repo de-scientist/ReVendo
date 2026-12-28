@@ -1,0 +1,54 @@
+import Link from 'next/link';
+import type { PublicProductListItem } from '@revendo/contracts';
+import { formatPriceRangeKes } from '../lib/format';
+
+export function ProductCard({ product }: { product: PublicProductListItem }) {
+  const { offerSummary, primaryMedia } = product;
+  const priceLabel = formatPriceRangeKes(
+    offerSummary.lowestPriceMinor,
+    offerSummary.highestPriceMinor,
+  );
+  const offerLabel =
+    offerSummary.offerCount === 1
+      ? '1 vendor offer'
+      : `${offerSummary.offerCount} vendor offers`;
+
+  return (
+    <article className="product-card">
+      <Link href={`/products/${product.slug}`} className="product-card-media">
+        {primaryMedia ? (
+          <img
+            src={primaryMedia.url}
+            alt={primaryMedia.altText ?? product.name}
+            loading="lazy"
+          />
+        ) : (
+          <div className="media-placeholder" aria-hidden="true">
+            <span>No image</span>
+          </div>
+        )}
+      </Link>
+
+      <div className="product-card-body">
+        <div className="product-card-meta">
+          <span className="brand-label">{product.brand.name}</span>
+          <span className="category-label">{product.category.name}</span>
+        </div>
+
+        <h3 className="product-card-title">
+          <Link href={`/products/${product.slug}`}>{product.name}</Link>
+        </h3>
+
+        <p className="product-card-model">Model: {product.model}</p>
+
+        <div className="product-card-footer">
+          <div>
+            <p className="product-card-price">{priceLabel}</p>
+            <p className="product-card-offers">{offerLabel}</p>
+          </div>
+          <span className="stock-badge">In stock</span>
+        </div>
+      </div>
+    </article>
+  );
+}
