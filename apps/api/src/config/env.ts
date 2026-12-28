@@ -40,6 +40,17 @@ const EnvSchema = z
     SMTP_PASSWORD: z.string().optional(),
     SMTP_SECURE: BoolString.default(false),
 
+    // Media storage & uploads (Phase 3.5)
+    MEDIA_STORAGE_PROVIDER: z.enum(['local', 'cloudinary', 'unconfigured']).optional(),
+    MEDIA_LOCAL_ROOT: z.string().trim().min(1).default('.local-media'),
+    MEDIA_PUBLIC_BASE_URL: z.string().url().optional(),
+    MEDIA_UPLOAD_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
+    MEDIA_MAX_FILE_SIZE_BYTES: z.coerce.number().int().min(1024).max(20_000_000).default(5_242_880),
+    CLOUDINARY_CLOUD_NAME: z.string().trim().optional(),
+    CLOUDINARY_API_KEY: z.string().trim().optional(),
+    CLOUDINARY_API_SECRET: z.string().optional(),
+    CLOUDINARY_UPLOAD_FOLDER: z.string().trim().min(1).default('revendo'),
+
     // Payment feature flags — reserved for later phases, disabled by default.
     PAYMENTS_ENABLED: BoolString.default(false),
     PAYMENTS_LIVE_ENABLED: BoolString.default(false),
@@ -129,6 +140,24 @@ const EnvSchema = z
           path: ['EMAIL_PROVIDER'],
         });
       }
+      if (env.MEDIA_STORAGE_PROVIDER === 'local') {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'MEDIA_STORAGE_PROVIDER cannot be local in production',
+          path: ['MEDIA_STORAGE_PROVIDER'],
+        });
+      }
+    }
+    if (env.MEDIA_STORAGE_PROVIDER === 'cloudinary') {
+      for (const key of ['CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET'] as const) {
+        if (!env[key]) {
+          ctx.addIssue({
+            code: 'custom',
+            message: `${key} is required when MEDIA_STORAGE_PROVIDER=cloudinary`,
+            path: [key],
+          });
+        }
+      }
     }
   });
 
@@ -185,6 +214,25 @@ export function resolveEmailProvider(
     return 'smtp';
   }
   return 'development';
+}
+
+/** Resolve effective media storage provider mode from environment. */
+export function resolveMediaStorageProvider(
+  env: Pick<
+    AppEnv,
+    'NODE_ENV' | 'MEDIA_STORAGE_PROVIDER' | 'CLOUDINARY_CLOUD_NAME' | 'CLOUDINARY_API_KEY' | 'CLOUDINARY_API_SECRET'
+  >,
+): 'local' | 'cloudinary' | 'unconfigured' {
+  if (env.MEDIA_STORAGE_PROVIDER) {
+    return env.MEDIA_STORAGE_PROVIDER;
+  }
+  if (env.NODE_ENV === 'test' || env.NODE_ENV === 'development') {
+    return 'local';
+  }
+  if (env.CLOUDINARY_CLOUD_NAME && env.CLOUDINARY_API_KEY && env.CLOUDINARY_API_SECRET) {
+    return 'cloudinary';
+  }
+  return 'unconfigured';
 }
 
 /** Redact secret keys from an env-like record for safe logging. */
