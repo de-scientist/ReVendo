@@ -2,8 +2,14 @@
 
 ## Schema scope
 
-`prisma/schema.prisma` models: `User`, `SellerProfile`, `Category`, `Product`,
-`ProductImage`, `Session`, `AccountToken`, `AuditLog`, `IdempotencyKey`, `SystemSetting`.
+`prisma/schema.prisma` models: `User`, `SellerProfile`, `Shop`, `VendorApplication`, `Category`, `Brand`,
+`CategoryAttributeDefinition`, `Product`, `ProductSpecificationValue`, `Session`, `AccountToken`,
+`AuditLog`, `IdempotencyKey`, `SystemSetting`.
+
+Phase 3.3 additions (`20261228113000_phase3_3_categories_and_canonical_products`):
+- Evolved `Category` (`CategoryStatus`: `DRAFT`, `ACTIVE`, `ARCHIVED`, `description`, `archivedAt`) and `Product` (`ProductStatus`: `DRAFT`, `ACTIVE`, `ARCHIVED`) from empty Phase 1 placeholders into the canonical catalogue foundation (no vendor/commercial fields on `Product`).
+- Added `Brand` (`BrandStatus`: `ACTIVE`, `INACTIVE`), `CategoryAttributeDefinition` (`AttributeDataType`: `STRING`, `NUMBER`, `BOOLEAN`, `ENUM`), and `ProductSpecificationValue`.
+- See `docs/product-catalogue.md` for full category hierarchy, canonical identity, and specification rules.
 
 Phase 2.1 additions (`20261227062500_phase2_1_identity_foundation`):
 - `UserStatus` enum (`PENDING_VERIFICATION`, `ACTIVE`, `SUSPENDED`, `DEACTIVATED`) and `SUPPORT` value on `UserRole`.

@@ -13,6 +13,7 @@ Kenya-first marketplace scaffold for pre-loved and unused goods. Currency: KES. 
 - `docker-compose.yml` — local PostgreSQL 16, Redis 7, optional MailHog profile.
 - `.github/workflows/ci.yml` — starter CI validation workflow.
 - `docs/PHASE-1.md` — setup and safety notes.
+- `docs/product-catalogue.md` — Phase 3.3 categories, brands, and canonical product architecture.
 
 ## Quick start
 

@@ -108,5 +108,6 @@ Authorization denials in `CapabilitiesGuard` are logged using `redactSensitive()
 
 - Email and phone changes are intentionally excluded from `PATCH /api/v1/account/profile` until dedicated re-verification flows (`EMAIL_VERIFICATION` / phone OTP) are implemented.
 - Vendor onboarding (`SellerProfile` creation/approval), support moderation, and admin role-management HTTP endpoints belong to later phases.
+- Phase 3.3 adds `ADMIN`-only catalogue management (`/api/v1/admin/categories`, `/api/v1/admin/brands`, `/api/v1/admin/products`) protected by `SessionAuthGuard`, `CapabilitiesGuard`, `@RequireCapabilities('ADMIN')`, and `CsrfGuard`. See `docs/product-catalogue.md`.
 - Next.js frontend account UI is out of scope for Phase 2.3.
 - See `docs/phase-2-acceptance.md` for the consolidated Phase 2.1–2.5 security audit, capability verification matrix, and production readiness assessment.
