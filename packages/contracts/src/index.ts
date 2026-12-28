@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PublicMediaItemSchema } from './media';
 
 /**
  * Shared ReVendo contracts (Phase 1).
@@ -692,6 +693,8 @@ export const VendorShopResponseSchema = z.object({
   description: z.string().nullable(),
   logoMediaId: z.string().nullable(),
   bannerMediaId: z.string().nullable(),
+  logoMedia: PublicMediaItemSchema.nullable().optional(),
+  bannerMedia: PublicMediaItemSchema.nullable().optional(),
   county: z.string().nullable(),
   town: z.string().nullable(),
   publicEmail: EmailSchema.nullable(),
@@ -717,6 +720,7 @@ export const PublicShopSummarySchema = z.object({
   slug: z.string().min(1),
   shortDescription: z.string().nullable(),
   logoMediaId: z.string().nullable(),
+  logoMedia: PublicMediaItemSchema.nullable().optional(),
   county: z.string().nullable(),
   town: z.string().nullable(),
   publishedAt: z.string().datetime({ offset: true }).nullable(),
@@ -732,6 +736,8 @@ export const PublicShopDetailSchema = z.object({
   description: z.string().nullable(),
   logoMediaId: z.string().nullable(),
   bannerMediaId: z.string().nullable(),
+  logoMedia: PublicMediaItemSchema.nullable().optional(),
+  bannerMedia: PublicMediaItemSchema.nullable().optional(),
   county: z.string().nullable(),
   town: z.string().nullable(),
   publicEmail: EmailSchema.nullable(),
@@ -756,3 +762,4 @@ export type PublicShopProductsResponse = z.infer<typeof PublicShopProductsRespon
 
 export * from './catalogue';
 export * from './offers';
+export * from './media';

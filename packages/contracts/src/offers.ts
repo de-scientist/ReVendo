@@ -5,6 +5,7 @@ import {
   PositiveMinorUnitsSchema,
   paginatedResponse,
 } from './index';
+import { EntityMediaItemSchema, PublicMediaItemSchema } from './media';
 
 // ---------------------------------------------------------------- offer enums
 export const ProductOfferConditionSchema = z.enum(['NEW', 'USED', 'REFURBISHED', 'OPEN_BOX']);
@@ -330,6 +331,7 @@ export const VendorOfferResponseSchema = z.object({
   updatedAt: z.string().datetime({ offset: true }),
   product: OfferProductSummarySchema,
   shop: OfferShopSummarySchema,
+  media: z.array(EntityMediaItemSchema).optional(),
 });
 export type VendorOfferResponse = z.infer<typeof VendorOfferResponseSchema>;
 
@@ -368,6 +370,7 @@ export const PublicOfferItemSchema = z.object({
   returnPolicyDescription: z.string().nullable(),
   publishedAt: z.string().datetime({ offset: true }).nullable(),
   shop: OfferShopSummarySchema,
+  media: z.array(PublicMediaItemSchema).optional(),
 });
 export type PublicOfferItem = z.infer<typeof PublicOfferItemSchema>;
 
@@ -392,5 +395,6 @@ export const PublicShopOfferItemSchema = z.object({
   returnPolicyDescription: z.string().nullable(),
   publishedAt: z.string().datetime({ offset: true }).nullable(),
   product: OfferProductSummarySchema,
+  media: z.array(PublicMediaItemSchema).optional(),
 });
 export type PublicShopOfferItem = z.infer<typeof PublicShopOfferItemSchema>;

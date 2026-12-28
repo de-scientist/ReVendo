@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MediaReferenceIdSchema, PaginationInputSchema, paginatedResponse } from './index';
+import { EntityMediaItemSchema } from './media';
 
 // ---------------------------------------------------------------- catalogue enums
 export const CategoryStatusSchema = z.enum(['DRAFT', 'ACTIVE', 'ARCHIVED']);
@@ -422,6 +423,7 @@ export const ProductResponseSchema = z.object({
   publishedAt: z.string().datetime({ offset: true }).nullable(),
   archivedAt: z.string().datetime({ offset: true }).nullable(),
   specifications: z.array(ProductSpecificationResponseSchema),
+  media: z.array(EntityMediaItemSchema).optional(),
   createdAt: z.string().datetime({ offset: true }),
   updatedAt: z.string().datetime({ offset: true }),
 });
