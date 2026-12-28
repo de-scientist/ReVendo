@@ -4,18 +4,22 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { BrandStatus, CategoryStatus, Prisma, ProductStatus } from '@prisma/client';
 import {
   AdminBrandListResponse,
   AdminListBrandsQuerySchema,
   BrandResponse,
   CreateBrandRequestSchema,
+  PublicBrandListResponse,
+  PublicListBrandsQuerySchema,
   UpdateBrandRequestSchema,
   normalizeBrandName,
   normalizeCatalogueSlug,
 } from '@revendo/contracts';
 import type { RequestMetadata } from '../auth/auth.service';
 import { PrismaService } from '../database/prisma.service';
+import { ACTIVE_PUBLIC_OFFER_WHERE } from '../offers/offers.visibility';
+import { CategoriesService } from './categories.service';
 
 const BRAND_SELECT = {
   id: true,
@@ -32,7 +36,10 @@ type BrandRecord = Prisma.BrandGetPayload<{ select: typeof BRAND_SELECT }>;
 
 @Injectable()
 export class BrandsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly categoriesService: CategoriesService,
+  ) {}
 
   async createBrand(
     actorId: string,
@@ -135,6 +142,93 @@ export class BrandsService {
 
     return {
       data: items.map((b) => this.toResponse(b)),
+      page,
+      pageSize,
+      total,
+    };
+  }
+
+  async listBrandsPublic(queryInput: unknown): Promise<PublicBrandListResponse> {
+    const parsed = PublicListBrandsQuerySchema.safeParse(queryInput ?? {});
+    if (!parsed.success) {
+      throw new BadRequestException(
+        parsed.error.issues[0]?.message ?? 'Invalid brand query parameters',
+      );
+    }
+
+    const { page, pageSize, search, categoryId, categorySlug } = parsed.data;
+    let categoryIds: string[] | undefined;
+    if (categoryId !== undefined || categorySlug !== undefined) {
+      const resolved = await this.categoriesService.resolveActiveCategorySubtreeIds({
+        categoryId,
+        categorySlug,
+      });
+      if (!resolved) {
+        return { data: [], page, pageSize, total: 0 };
+      }
+      categoryIds = resolved;
+    }
+
+    const where: Prisma.BrandWhereInput = {
+      status: BrandStatus.ACTIVE,
+      ...(search
+        ? {
+            OR: [
+              { name: { contains: search, mode: 'insensitive' } },
+              { slug: { contains: search, mode: 'insensitive' } },
+            ],
+          }
+        : {}),
+    };
+
+    const [total, brands] = await Promise.all([
+      this.prisma.brand.count({ where }),
+      this.prisma.brand.findMany({
+        where,
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          description: true,
+        },
+      }),
+    ]);
+
+    if (brands.length === 0) {
+      return { data: [], page, pageSize, total };
+    }
+
+    const brandIds = brands.map((b) => b.id);
+    const productCounts = await this.prisma.product.groupBy({
+      by: ['brandId'],
+      where: {
+        brandId: { in: brandIds },
+        status: ProductStatus.ACTIVE,
+        category: {
+          status: CategoryStatus.ACTIVE,
+          ...(categoryIds ? { id: { in: categoryIds } } : {}),
+        },
+        offers: { some: ACTIVE_PUBLIC_OFFER_WHERE },
+      },
+      _count: { _all: true },
+    });
+
+    const countMap = new Map<string, number>();
+    for (const row of productCounts) {
+      countMap.set(row.brandId, row._count._all);
+    }
+
+    return {
+      data: brands.map((b) => ({
+        id: b.id,
+        name: b.name,
+        slug: b.slug,
+        description: b.description,
+        productCount: countMap.get(b.id) ?? 0,
+      })),
       page,
       pageSize,
       total,

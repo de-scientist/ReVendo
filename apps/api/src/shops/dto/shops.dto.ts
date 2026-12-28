@@ -6,12 +6,13 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  Matches,
   Max,
   MaxLength,
   Min,
   MinLength,
 } from 'class-validator';
-import { ShopStatus } from '@prisma/client';
+import { ProductOfferCondition, ShopStatus } from '@prisma/client';
 
 const trimString = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
@@ -254,4 +255,63 @@ export class PublicPaginationQueryDto {
   @Min(1)
   @Max(100)
   pageSize?: number;
+}
+
+export class PublicShopProductsQueryDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(10_000)
+  page?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  pageSize?: number;
+
+  @IsOptional()
+  @Transform(trimString)
+  @IsString()
+  @MaxLength(100)
+  search?: string;
+
+  @IsOptional()
+  @Transform(trimString)
+  @IsString()
+  @MaxLength(30)
+  categoryId?: string;
+
+  @IsOptional()
+  @Transform(trimString)
+  @IsString()
+  @MaxLength(140)
+  categorySlug?: string;
+
+  @IsOptional()
+  @Transform(trimString)
+  @IsString()
+  @Matches(/^(0|[1-9]\d*)$/, {
+    message: 'minPriceMinor must be a non-negative integer string',
+  })
+  minPriceMinor?: string;
+
+  @IsOptional()
+  @Transform(trimString)
+  @IsString()
+  @Matches(/^(0|[1-9]\d*)$/, {
+    message: 'maxPriceMinor must be a non-negative integer string',
+  })
+  maxPriceMinor?: string;
+
+  @IsOptional()
+  @IsEnum(ProductOfferCondition)
+  condition?: ProductOfferCondition;
+
+  @IsOptional()
+  @Transform(trimString)
+  @IsIn(['newest', 'price_asc', 'price_desc', 'name_asc'])
+  sort?: 'newest' | 'price_asc' | 'price_desc' | 'name_asc';
 }

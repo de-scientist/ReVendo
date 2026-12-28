@@ -6,16 +6,24 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { Prisma, ProductOfferStatus, SellerStatus, ShopStatus, UserStatus } from '@prisma/client';
+import {
+  BrandStatus,
+  CategoryStatus,
+  Prisma,
+  ProductOfferStatus,
+  SellerStatus,
+  ShopStatus,
+  UserStatus,
+} from '@prisma/client';
 import {
   AdminListShopsQuerySchema,
   AdminShopListResponse,
   CloseShopRequestSchema,
   CreateShopRequestSchema,
-  PaginationInputSchema,
   PublicListShopsQuerySchema,
   PublicShopDetail,
   PublicShopListResponse,
+  PublicShopProductsQuerySchema,
   PublicShopProductsResponse,
   PublicShopSummary,
   ReactivateShopRequestSchema,
@@ -40,7 +48,7 @@ import {
   CloseShopDto,
   CreateShopDto,
   PublicListShopsQueryDto,
-  PublicPaginationQueryDto,
+  PublicShopProductsQueryDto,
   ReactivateShopDto,
   SuspendShopDto,
   UpdateShopDto,
@@ -859,12 +867,9 @@ export class ShopsService {
 
   async getPublicShopProducts(
     slug: string,
-    query: PublicPaginationQueryDto,
+    query: PublicShopProductsQueryDto,
   ): Promise<PublicShopProductsResponse> {
-    const parsed = PaginationInputSchema.safeParse({
-      page: query.page,
-      pageSize: query.pageSize,
-    });
+    const parsed = PublicShopProductsQuerySchema.safeParse(query ?? {});
     if (!parsed.success) {
       throw new BadRequestException(parsed.error.issues[0]?.message ?? 'Invalid query parameters');
     }
@@ -881,29 +886,135 @@ export class ShopsService {
       throw new NotFoundException('Shop not found');
     }
 
+    const {
+      page,
+      pageSize,
+      search,
+      categoryId,
+      categorySlug,
+      minPriceMinor,
+      maxPriceMinor,
+      condition,
+      sort,
+    } = parsed.data;
+
+    let categoryIds: string[] | undefined;
+    if (categoryId !== undefined || categorySlug !== undefined) {
+      categoryIds = await this.resolveActiveCategorySubtreeIds({
+        categoryId,
+        categorySlug,
+      });
+      if (categoryIds.length === 0) {
+        return {
+          data: [],
+          page,
+          pageSize,
+          total: 0,
+        };
+      }
+    }
+
+    const priceFilter: Prisma.BigIntFilter = {};
+    if (minPriceMinor !== undefined) {
+      priceFilter.gte = BigInt(minPriceMinor);
+    }
+    if (maxPriceMinor !== undefined) {
+      priceFilter.lte = BigInt(maxPriceMinor);
+    }
+
     const where: Prisma.ProductOfferWhereInput = {
       shopId: shop.id,
       ...ACTIVE_PUBLIC_OFFER_WHERE,
+      product: {
+        status: 'ACTIVE',
+        brand: { status: BrandStatus.ACTIVE },
+        category: {
+          status: CategoryStatus.ACTIVE,
+          ...(categoryIds ? { id: { in: categoryIds } } : {}),
+        },
+        ...(search
+          ? {
+              OR: [
+                { name: { contains: search, mode: 'insensitive' } },
+                { model: { contains: search, mode: 'insensitive' } },
+                { manufacturerPartNumber: { contains: search, mode: 'insensitive' } },
+                { brand: { name: { contains: search, mode: 'insensitive' } } },
+              ],
+            }
+          : {}),
+      },
+      ...(condition ? { condition } : {}),
+      ...(minPriceMinor !== undefined || maxPriceMinor !== undefined
+        ? { priceMinor: priceFilter }
+        : {}),
     };
-    const skip = (parsed.data.page - 1) * parsed.data.pageSize;
+
+    const orderBy: Prisma.ProductOfferOrderByWithRelationInput[] =
+      sort === 'price_asc'
+        ? [{ priceMinor: 'asc' }, { id: 'asc' }]
+        : sort === 'price_desc'
+          ? [{ priceMinor: 'desc' }, { id: 'asc' }]
+          : sort === 'name_asc'
+            ? [{ product: { name: 'asc' } }, { id: 'asc' }]
+            : [{ publishedAt: 'desc' }, { createdAt: 'desc' }, { id: 'asc' }];
+
+    const skip = (page - 1) * pageSize;
 
     const [total, items] = await this.prisma.$transaction([
       this.prisma.productOffer.count({ where }),
       this.prisma.productOffer.findMany({
         where,
-        orderBy: [{ publishedAt: 'desc' }, { createdAt: 'desc' }, { id: 'asc' }],
+        orderBy,
         skip,
-        take: parsed.data.pageSize,
+        take: pageSize,
         select: PUBLIC_OFFER_FOR_SHOP_SELECT,
       }),
     ]);
 
     return {
       data: items.map((item) => toPublicShopOfferItem(item, this.entityMediaService)),
-      page: parsed.data.page,
-      pageSize: parsed.data.pageSize,
+      page,
+      pageSize,
       total,
     };
+  }
+
+  private async resolveActiveCategorySubtreeIds(filter: {
+    categoryId?: string;
+    categorySlug?: string;
+  }): Promise<string[]> {
+    const rows = await this.prisma.category.findMany({
+      where: { status: CategoryStatus.ACTIVE },
+      select: { id: true, slug: true, parentId: true },
+    });
+    const target = rows.find((r) =>
+      filter.categoryId ? r.id === filter.categoryId : r.slug === filter.categorySlug,
+    );
+    if (!target) return [];
+
+    const childrenByParent = new Map<string, string[]>();
+    for (const row of rows) {
+      if (row.parentId) {
+        const list = childrenByParent.get(row.parentId) ?? [];
+        list.push(row.id);
+        childrenByParent.set(row.parentId, list);
+      }
+    }
+
+    const result: string[] = [];
+    const queue = [target.id];
+    const visited = new Set<string>();
+    while (queue.length > 0) {
+      const current = queue.shift()!;
+      if (visited.has(current)) continue;
+      visited.add(current);
+      result.push(current);
+      const children = childrenByParent.get(current);
+      if (children) {
+        for (const childId of children) queue.push(childId);
+      }
+    }
+    return result;
   }
 
   private assertMinimumPublicationRequirements(shop: VendorShopRecord): void {

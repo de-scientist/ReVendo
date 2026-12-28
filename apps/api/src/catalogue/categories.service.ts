@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { CategoryStatus, Prisma } from '@prisma/client';
+import { BrandStatus, CategoryStatus, Prisma, ProductStatus } from '@prisma/client';
 import {
   AdminCategoryListResponse,
   AdminListCategoriesQuerySchema,
@@ -20,6 +20,7 @@ import {
 } from '@revendo/contracts';
 import type { RequestMetadata } from '../auth/auth.service';
 import { PrismaService } from '../database/prisma.service';
+import { ACTIVE_PUBLIC_OFFER_WHERE } from '../offers/offers.visibility';
 
 const CATEGORY_SELECT = {
   id: true,
@@ -195,13 +196,79 @@ export class CategoriesService {
   }
 
   async getCategoryTreePublic(): Promise<CategoryTreeResponse> {
+    const [rows, counts] = await Promise.all([
+      this.prisma.category.findMany({
+        where: { status: CategoryStatus.ACTIVE },
+        orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }, { id: 'asc' }],
+        select: CATEGORY_SELECT,
+      }),
+      this.prisma.product.groupBy({
+        by: ['categoryId'],
+        where: {
+          status: ProductStatus.ACTIVE,
+          brand: { status: BrandStatus.ACTIVE },
+          category: { status: CategoryStatus.ACTIVE },
+          offers: { some: ACTIVE_PUBLIC_OFFER_WHERE },
+        },
+        _count: { _all: true },
+      }),
+    ]);
+
+    const directCounts = new Map<string, number>();
+    for (const row of counts) {
+      directCounts.set(row.categoryId, row._count._all);
+    }
+
+    return { categories: this.buildTree(rows, directCounts) };
+  }
+
+  /**
+   * Resolves an ACTIVE category by id or slug and returns all ACTIVE category IDs
+   * in its subtree (itself + active descendants). Returns null if the requested
+   * category does not exist or is not ACTIVE.
+   */
+  async resolveActiveCategorySubtreeIds(filter: {
+    categoryId?: string;
+    categorySlug?: string;
+  }): Promise<string[] | null> {
     const rows = await this.prisma.category.findMany({
       where: { status: CategoryStatus.ACTIVE },
-      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }, { id: 'asc' }],
-      select: CATEGORY_SELECT,
+      select: { id: true, slug: true, parentId: true },
     });
 
-    return { categories: this.buildTree(rows) };
+    const target = rows.find((r) =>
+      filter.categoryId ? r.id === filter.categoryId : r.slug === filter.categorySlug,
+    );
+    if (!target) {
+      return null;
+    }
+
+    const childrenByParent = new Map<string, string[]>();
+    for (const row of rows) {
+      if (row.parentId) {
+        const list = childrenByParent.get(row.parentId) ?? [];
+        list.push(row.id);
+        childrenByParent.set(row.parentId, list);
+      }
+    }
+
+    const result: string[] = [];
+    const queue = [target.id];
+    const visited = new Set<string>();
+    while (queue.length > 0) {
+      const current = queue.shift()!;
+      if (visited.has(current)) continue;
+      visited.add(current);
+      result.push(current);
+      const children = childrenByParent.get(current);
+      if (children) {
+        for (const childId of children) {
+          queue.push(childId);
+        }
+      }
+    }
+
+    return result;
   }
 
   async getCategoryAdmin(categoryId: string): Promise<CategoryDetail> {
@@ -665,7 +732,10 @@ export class CategoriesService {
     }
   }
 
-  private buildTree(rows: CategoryRecord[]): CategoryTreeNode[] {
+  private buildTree(
+    rows: CategoryRecord[],
+    directCounts?: Map<string, number>,
+  ): CategoryTreeNode[] {
     const map = new Map<string, CategoryTreeNode>();
     const roots: CategoryTreeNode[] = [];
 
@@ -678,6 +748,7 @@ export class CategoriesService {
         parentId: row.parentId,
         status: row.status,
         sortOrder: row.sortOrder,
+        ...(directCounts ? { productCount: directCounts.get(row.id) ?? 0 } : {}),
         children: [],
       });
     }
@@ -688,6 +759,20 @@ export class CategoriesService {
         map.get(row.parentId)!.children.push(node);
       } else {
         roots.push(node);
+      }
+    }
+
+    if (directCounts) {
+      const sumSubtree = (node: CategoryTreeNode): number => {
+        let total = node.productCount ?? 0;
+        for (const child of node.children) {
+          total += sumSubtree(child);
+        }
+        node.productCount = total;
+        return total;
+      };
+      for (const root of roots) {
+        sumSubtree(root);
       }
     }
 

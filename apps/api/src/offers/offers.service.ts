@@ -7,6 +7,8 @@ import {
   Optional,
 } from '@nestjs/common';
 import {
+  BrandStatus,
+  CategoryStatus,
   Prisma,
   ProductOfferStatus,
   ProductStatus,
@@ -1046,6 +1048,8 @@ export class OffersService {
       where: {
         slug: normalizedSlug,
         status: ProductStatus.ACTIVE,
+        brand: { status: BrandStatus.ACTIVE },
+        category: { status: CategoryStatus.ACTIVE },
       },
       select: { id: true },
     });

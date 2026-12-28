@@ -5,7 +5,7 @@ import type {
   PublicShopListResponse,
   PublicShopProductsResponse,
 } from '@revendo/contracts';
-import { PublicListShopsQueryDto, PublicPaginationQueryDto } from './dto/shops.dto';
+import { PublicListShopsQueryDto, PublicShopProductsQueryDto } from './dto/shops.dto';
 import { ShopsService } from './shops.service';
 
 @Controller('shops')
@@ -28,7 +28,7 @@ export class PublicShopsController {
   @Throttle({ default: { limit: 120, ttl: 60_000 } })
   getShopProducts(
     @Param('slug') slug: string,
-    @Query() query: PublicPaginationQueryDto,
+    @Query() query: PublicShopProductsQueryDto,
   ): Promise<PublicShopProductsResponse> {
     return this.shopsService.getPublicShopProducts(slug, query);
   }

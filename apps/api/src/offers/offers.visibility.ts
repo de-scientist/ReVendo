@@ -49,6 +49,7 @@ export const PUBLIC_OFFER_FOR_PRODUCT_SELECT = {
       slug: true,
       county: true,
       town: true,
+      logoAsset: { select: ENTITY_MEDIA_ASSET_SELECT },
     },
   },
   media: {
@@ -106,6 +107,16 @@ export function toPublicOfferItem(
       slug: record.shop.slug,
       county: record.shop.county,
       town: record.shop.town,
+      logoMedia:
+        record.shop.logoAsset && entityMediaService
+          ? entityMediaService.toPublicMediaItem({
+              id: record.shop.logoAsset.id,
+              sortOrder: 0,
+              isPrimary: true,
+              altText: null,
+              mediaAsset: record.shop.logoAsset,
+            })
+          : null,
     },
     media,
   };

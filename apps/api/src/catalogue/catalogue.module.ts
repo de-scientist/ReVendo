@@ -8,7 +8,10 @@ import { AdminProductsController } from './admin-products.controller';
 import { BrandsService } from './brands.service';
 import { CategoriesService } from './categories.service';
 import { ProductsService } from './products.service';
+import { PublicBrandsController } from './public-brands.controller';
 import { PublicCategoriesController } from './public-categories.controller';
+import { PublicProductsController } from './public-products.controller';
+import { PublicProductsService } from './public-products.service';
 
 @Module({
   imports: [DatabaseModule, AuthModule, AuthorizationModule],
@@ -16,9 +19,11 @@ import { PublicCategoriesController } from './public-categories.controller';
     AdminCategoriesController,
     PublicCategoriesController,
     AdminBrandsController,
+    PublicBrandsController,
     AdminProductsController,
+    PublicProductsController,
   ],
-  providers: [CategoriesService, BrandsService, ProductsService],
-  exports: [CategoriesService, BrandsService, ProductsService],
+  providers: [CategoriesService, BrandsService, ProductsService, PublicProductsService],
+  exports: [CategoriesService, BrandsService, ProductsService, PublicProductsService],
 })
 export class CatalogueModule {}
