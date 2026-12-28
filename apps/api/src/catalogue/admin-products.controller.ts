@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -12,7 +13,11 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import type { AdminProductListResponse, ProductResponse } from '@revendo/contracts';
+import type {
+  AdminProductListResponse,
+  EntityMediaItem,
+  ProductResponse,
+} from '@revendo/contracts';
 import type { Request } from 'express';
 import type { RequestMetadata } from '../auth/auth.service';
 import { CsrfGuard } from '../auth/csrf.guard';
@@ -21,6 +26,11 @@ import type { AuthenticatedContext } from '../auth/session.service';
 import { RequireCapabilities } from '../authorization/capabilities.decorator';
 import { CapabilitiesGuard } from '../authorization/capabilities.guard';
 import { CurrentAuth } from '../authorization/current-auth.decorator';
+import {
+  AttachEntityMediaDto,
+  ReorderEntityMediaDto,
+} from '../media/dto/media.dto';
+import { EntityMediaService } from '../media/entity-media.service';
 import {
   AdminListProductsQueryDto,
   CreateProductDto,
@@ -32,7 +42,10 @@ import { ProductsService } from './products.service';
 @UseGuards(SessionAuthGuard, CapabilitiesGuard)
 @RequireCapabilities('ADMIN')
 export class AdminProductsController {
-  constructor(private readonly productsService: ProductsService) {}
+  constructor(
+    private readonly productsService: ProductsService,
+    private readonly entityMediaService: EntityMediaService,
+  ) {}
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
@@ -100,6 +113,78 @@ export class AdminProductsController {
     @Req() req: Request,
   ): Promise<ProductResponse> {
     return this.productsService.archiveProduct(auth.user.id, productId, extractMeta(req));
+  }
+
+  @Post(':productId/media')
+  @HttpCode(HttpStatus.CREATED)
+  @UseGuards(CsrfGuard, SessionAuthGuard, CapabilitiesGuard)
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  attachProductMedia(
+    @CurrentAuth() auth: AuthenticatedContext,
+    @Param('productId') productId: string,
+    @Body() dto: AttachEntityMediaDto,
+    @Req() req: Request,
+  ): Promise<EntityMediaItem[]> {
+    return this.entityMediaService.attachProductMedia(
+      auth.user.id,
+      productId,
+      dto,
+      extractMeta(req),
+    );
+  }
+
+  @Patch(':productId/media/reorder')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(CsrfGuard, SessionAuthGuard, CapabilitiesGuard)
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  reorderProductMedia(
+    @CurrentAuth() auth: AuthenticatedContext,
+    @Param('productId') productId: string,
+    @Body() dto: ReorderEntityMediaDto,
+    @Req() req: Request,
+  ): Promise<EntityMediaItem[]> {
+    return this.entityMediaService.reorderProductMedia(
+      auth.user.id,
+      productId,
+      dto,
+      extractMeta(req),
+    );
+  }
+
+  @Post(':productId/media/:mediaId/primary')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(CsrfGuard, SessionAuthGuard, CapabilitiesGuard)
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  setPrimaryProductMedia(
+    @CurrentAuth() auth: AuthenticatedContext,
+    @Param('productId') productId: string,
+    @Param('mediaId') mediaId: string,
+    @Req() req: Request,
+  ): Promise<EntityMediaItem[]> {
+    return this.entityMediaService.setPrimaryProductMedia(
+      auth.user.id,
+      productId,
+      mediaId,
+      extractMeta(req),
+    );
+  }
+
+  @Delete(':productId/media/:mediaId')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(CsrfGuard, SessionAuthGuard, CapabilitiesGuard)
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  detachProductMedia(
+    @CurrentAuth() auth: AuthenticatedContext,
+    @Param('productId') productId: string,
+    @Param('mediaId') mediaId: string,
+    @Req() req: Request,
+  ): Promise<EntityMediaItem[]> {
+    return this.entityMediaService.detachProductMedia(
+      auth.user.id,
+      productId,
+      mediaId,
+      extractMeta(req),
+    );
   }
 }
 

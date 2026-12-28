@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { Prisma, ProductOfferStatus, SellerStatus, ShopStatus, UserStatus } from '@prisma/client';
 import {
@@ -28,6 +29,7 @@ import {
 } from '@revendo/contracts';
 import type { RequestMetadata } from '../auth/auth.service';
 import { PrismaService } from '../database/prisma.service';
+import { ENTITY_MEDIA_ASSET_SELECT, EntityMediaService } from '../media/entity-media.service';
 import {
   ACTIVE_PUBLIC_OFFER_WHERE,
   PUBLIC_OFFER_FOR_SHOP_SELECT,
@@ -53,6 +55,8 @@ const VENDOR_SHOP_SELECT = {
   description: true,
   logoMediaId: true,
   bannerMediaId: true,
+  logoAsset: { select: ENTITY_MEDIA_ASSET_SELECT },
+  bannerAsset: { select: ENTITY_MEDIA_ASSET_SELECT },
   county: true,
   town: true,
   publicEmail: true,
@@ -75,6 +79,7 @@ const PUBLIC_SHOP_SUMMARY_SELECT = {
   slug: true,
   shortDescription: true,
   logoMediaId: true,
+  logoAsset: { select: ENTITY_MEDIA_ASSET_SELECT },
   county: true,
   town: true,
   publishedAt: true,
@@ -101,6 +106,8 @@ const PUBLIC_SHOP_DETAIL_SELECT = {
   description: true,
   logoMediaId: true,
   bannerMediaId: true,
+  logoAsset: { select: ENTITY_MEDIA_ASSET_SELECT },
+  bannerAsset: { select: ENTITY_MEDIA_ASSET_SELECT },
   county: true,
   town: true,
   publicEmail: true,
@@ -133,7 +140,10 @@ const ACTIVE_PUBLIC_SHOP_WHERE: Prisma.ShopWhereInput = {
 
 @Injectable()
 export class ShopsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly entityMediaService?: EntityMediaService,
+  ) {}
 
   async createOwnShop(
     actorId: string,
@@ -889,7 +899,7 @@ export class ShopsService {
     ]);
 
     return {
-      data: items.map((item) => toPublicShopOfferItem(item)),
+      data: items.map((item) => toPublicShopOfferItem(item, this.entityMediaService)),
       page: parsed.data.page,
       pageSize: parsed.data.pageSize,
       total,
@@ -1026,6 +1036,26 @@ export class ShopsService {
       description: record.description,
       logoMediaId: record.logoMediaId,
       bannerMediaId: record.bannerMediaId,
+      logoMedia:
+        record.logoAsset && this.entityMediaService
+          ? this.entityMediaService.toPublicMediaItem({
+              id: record.logoAsset.id,
+              sortOrder: 0,
+              isPrimary: true,
+              altText: null,
+              mediaAsset: record.logoAsset,
+            })
+          : null,
+      bannerMedia:
+        record.bannerAsset && this.entityMediaService
+          ? this.entityMediaService.toPublicMediaItem({
+              id: record.bannerAsset.id,
+              sortOrder: 0,
+              isPrimary: true,
+              altText: null,
+              mediaAsset: record.bannerAsset,
+            })
+          : null,
       county: record.county,
       town: record.town,
       publicEmail: record.publicEmail,
@@ -1048,6 +1078,16 @@ export class ShopsService {
       slug: record.slug,
       shortDescription: record.shortDescription,
       logoMediaId: record.logoMediaId,
+      logoMedia:
+        record.logoAsset && this.entityMediaService
+          ? this.entityMediaService.toPublicMediaItem({
+              id: record.logoAsset.id,
+              sortOrder: 0,
+              isPrimary: true,
+              altText: null,
+              mediaAsset: record.logoAsset,
+            })
+          : null,
       county: record.county,
       town: record.town,
       publishedAt: record.publishedAt ? record.publishedAt.toISOString() : null,
@@ -1066,6 +1106,26 @@ export class ShopsService {
       description: record.description,
       logoMediaId: record.logoMediaId,
       bannerMediaId: record.bannerMediaId,
+      logoMedia:
+        record.logoAsset && this.entityMediaService
+          ? this.entityMediaService.toPublicMediaItem({
+              id: record.logoAsset.id,
+              sortOrder: 0,
+              isPrimary: true,
+              altText: null,
+              mediaAsset: record.logoAsset,
+            })
+          : null,
+      bannerMedia:
+        record.bannerAsset && this.entityMediaService
+          ? this.entityMediaService.toPublicMediaItem({
+              id: record.bannerAsset.id,
+              sortOrder: 0,
+              isPrimary: true,
+              altText: null,
+              mediaAsset: record.bannerAsset,
+            })
+          : null,
       county: record.county,
       town: record.town,
       publicEmail: record.publicEmail,

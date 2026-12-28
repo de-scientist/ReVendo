@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
   Prisma,
@@ -33,6 +34,7 @@ import {
 import { z } from 'zod';
 import type { RequestMetadata } from '../auth/auth.service';
 import { PrismaService } from '../database/prisma.service';
+import { ENTITY_MEDIA_ASSET_SELECT, EntityMediaService } from '../media/entity-media.service';
 import {
   ACTIVE_PUBLIC_OFFER_WHERE,
   PUBLIC_OFFER_FOR_PRODUCT_SELECT,
@@ -107,13 +109,26 @@ const OFFER_DETAIL_SELECT = {
       status: true,
     },
   },
+  media: {
+    orderBy: { sortOrder: 'asc' },
+    select: {
+      id: true,
+      sortOrder: true,
+      isPrimary: true,
+      altText: true,
+      mediaAsset: { select: ENTITY_MEDIA_ASSET_SELECT },
+    },
+  },
 } satisfies Prisma.ProductOfferSelect;
 
 type OfferDetailRecord = Prisma.ProductOfferGetPayload<{ select: typeof OFFER_DETAIL_SELECT }>;
 
 @Injectable()
 export class OffersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly entityMediaService?: EntityMediaService,
+  ) {}
 
   async createOfferOwn(
     userId: string,
@@ -1066,7 +1081,7 @@ export class OffersService {
     ]);
 
     return {
-      data: items.map((item) => toPublicOfferItem(item)),
+      data: items.map((item) => toPublicOfferItem(item, this.entityMediaService)),
       page,
       pageSize,
       total,
@@ -1264,6 +1279,9 @@ export class OffersService {
         county: record.shop.county,
         town: record.shop.town,
       },
+      media: this.entityMediaService
+        ? record.media.map((m) => this.entityMediaService!.toEntityMediaItem(m))
+        : [],
     };
   }
 

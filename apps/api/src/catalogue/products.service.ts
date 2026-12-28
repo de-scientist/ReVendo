@@ -3,6 +3,7 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
   AttributeDataType,
@@ -25,6 +26,7 @@ import {
 } from '@revendo/contracts';
 import type { RequestMetadata } from '../auth/auth.service';
 import { PrismaService } from '../database/prisma.service';
+import { ENTITY_MEDIA_ASSET_SELECT, EntityMediaService } from '../media/entity-media.service';
 
 const PRODUCT_SELECT = {
   id: true,
@@ -77,6 +79,16 @@ const PRODUCT_SELECT = {
       },
     },
   },
+  media: {
+    orderBy: { sortOrder: 'asc' },
+    select: {
+      id: true,
+      sortOrder: true,
+      isPrimary: true,
+      altText: true,
+      mediaAsset: { select: ENTITY_MEDIA_ASSET_SELECT },
+    },
+  },
   createdAt: true,
   updatedAt: true,
 } satisfies Prisma.ProductSelect;
@@ -92,7 +104,10 @@ interface ValidatedSpecWrite {
 
 @Injectable()
 export class ProductsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly entityMediaService?: EntityMediaService,
+  ) {}
 
   async createProduct(
     actorId: string,
@@ -793,6 +808,9 @@ export class ProductsService {
       publishedAt: p.publishedAt ? p.publishedAt.toISOString() : null,
       archivedAt: p.archivedAt ? p.archivedAt.toISOString() : null,
       specifications,
+      media: this.entityMediaService
+        ? p.media.map((m) => this.entityMediaService!.toEntityMediaItem(m))
+        : [],
       createdAt: p.createdAt.toISOString(),
       updatedAt: p.updatedAt.toISOString(),
     };

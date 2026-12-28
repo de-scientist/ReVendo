@@ -1,4 +1,6 @@
 import {
+  MediaLifecycleStatus,
+  MediaModerationStatus,
   Prisma,
   ProductOfferStatus,
   ProductStatus,
@@ -6,7 +8,8 @@ import {
   ShopStatus,
   UserStatus,
 } from '@prisma/client';
-import type { PublicOfferItem, PublicShopOfferItem } from '@revendo/contracts';
+import type { PublicMediaItem, PublicOfferItem, PublicShopOfferItem } from '@revendo/contracts';
+import { ENTITY_MEDIA_ASSET_SELECT, EntityMediaService } from '../media/entity-media.service';
 
 /**
  * Canonical public visibility predicate for ProductOffer queries.
@@ -48,13 +51,38 @@ export const PUBLIC_OFFER_FOR_PRODUCT_SELECT = {
       town: true,
     },
   },
+  media: {
+    where: {
+      mediaAsset: {
+        lifecycleStatus: MediaLifecycleStatus.READY,
+        moderationStatus: MediaModerationStatus.APPROVED,
+      },
+    },
+    orderBy: { sortOrder: 'asc' },
+    select: {
+      id: true,
+      sortOrder: true,
+      isPrimary: true,
+      altText: true,
+      mediaAsset: { select: ENTITY_MEDIA_ASSET_SELECT },
+    },
+  },
 } satisfies Prisma.ProductOfferSelect;
 
 export type PublicOfferForProductRecord = Prisma.ProductOfferGetPayload<{
   select: typeof PUBLIC_OFFER_FOR_PRODUCT_SELECT;
 }>;
 
-export function toPublicOfferItem(record: PublicOfferForProductRecord): PublicOfferItem {
+export function toPublicOfferItem(
+  record: PublicOfferForProductRecord,
+  entityMediaService?: EntityMediaService,
+): PublicOfferItem {
+  const media: PublicMediaItem[] = entityMediaService
+    ? record.media
+        .map((m) => entityMediaService.toPublicMediaItem(m))
+        .filter((m): m is PublicMediaItem => m !== null)
+    : [];
+
   return {
     id: record.id,
     vendorSku: record.vendorSku,
@@ -79,6 +107,7 @@ export function toPublicOfferItem(record: PublicOfferForProductRecord): PublicOf
       county: record.shop.county,
       town: record.shop.town,
     },
+    media,
   };
 }
 
@@ -120,13 +149,38 @@ export const PUBLIC_OFFER_FOR_SHOP_SELECT = {
       },
     },
   },
+  media: {
+    where: {
+      mediaAsset: {
+        lifecycleStatus: MediaLifecycleStatus.READY,
+        moderationStatus: MediaModerationStatus.APPROVED,
+      },
+    },
+    orderBy: { sortOrder: 'asc' },
+    select: {
+      id: true,
+      sortOrder: true,
+      isPrimary: true,
+      altText: true,
+      mediaAsset: { select: ENTITY_MEDIA_ASSET_SELECT },
+    },
+  },
 } satisfies Prisma.ProductOfferSelect;
 
 export type PublicOfferForShopRecord = Prisma.ProductOfferGetPayload<{
   select: typeof PUBLIC_OFFER_FOR_SHOP_SELECT;
 }>;
 
-export function toPublicShopOfferItem(record: PublicOfferForShopRecord): PublicShopOfferItem {
+export function toPublicShopOfferItem(
+  record: PublicOfferForShopRecord,
+  entityMediaService?: EntityMediaService,
+): PublicShopOfferItem {
+  const media: PublicMediaItem[] = entityMediaService
+    ? record.media
+        .map((m) => entityMediaService.toPublicMediaItem(m))
+        .filter((m): m is PublicMediaItem => m !== null)
+    : [];
+
   return {
     id: record.id,
     vendorSku: record.vendorSku,
@@ -160,5 +214,6 @@ export function toPublicShopOfferItem(record: PublicOfferForShopRecord): PublicS
         slug: record.product.category.slug,
       },
     },
+    media,
   };
 }

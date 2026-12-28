@@ -1,11 +1,13 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
   Patch,
   Post,
+  Put,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -19,6 +21,8 @@ import type { AuthenticatedContext } from '../auth/session.service';
 import { RequireCapabilities } from '../authorization/capabilities.decorator';
 import { CapabilitiesGuard } from '../authorization/capabilities.guard';
 import { CurrentAuth } from '../authorization/current-auth.decorator';
+import { AttachShopMediaDto } from '../media/dto/media.dto';
+import { EntityMediaService } from '../media/entity-media.service';
 import { CloseShopDto, CreateShopDto, UpdateShopDto } from './dto/shops.dto';
 import { ShopsService } from './shops.service';
 
@@ -26,7 +30,10 @@ import { ShopsService } from './shops.service';
 @UseGuards(SessionAuthGuard, CapabilitiesGuard)
 @RequireCapabilities('VENDOR')
 export class VendorShopsController {
-  constructor(private readonly shopsService: ShopsService) {}
+  constructor(
+    private readonly shopsService: ShopsService,
+    private readonly entityMediaService: EntityMediaService,
+  ) {}
 
   @Post()
   @UseGuards(CsrfGuard, SessionAuthGuard, CapabilitiesGuard)
@@ -77,6 +84,52 @@ export class VendorShopsController {
     @Req() req: Request,
   ): Promise<VendorShopResponse> {
     return this.shopsService.closeOwnShop(auth.user.id, dto, extractMeta(req));
+  }
+
+  @Put('logo')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(CsrfGuard, SessionAuthGuard, CapabilitiesGuard)
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  attachShopLogo(
+    @CurrentAuth() auth: AuthenticatedContext,
+    @Body() dto: AttachShopMediaDto,
+    @Req() req: Request,
+  ): Promise<{ logoMediaId: string; logoAssetId: string }> {
+    return this.entityMediaService.attachShopLogo(auth.user.id, dto, extractMeta(req));
+  }
+
+  @Delete('logo')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @UseGuards(CsrfGuard, SessionAuthGuard, CapabilitiesGuard)
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  detachShopLogo(
+    @CurrentAuth() auth: AuthenticatedContext,
+    @Req() req: Request,
+  ): Promise<void> {
+    return this.entityMediaService.detachShopLogo(auth.user.id, extractMeta(req));
+  }
+
+  @Put('banner')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(CsrfGuard, SessionAuthGuard, CapabilitiesGuard)
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  attachShopBanner(
+    @CurrentAuth() auth: AuthenticatedContext,
+    @Body() dto: AttachShopMediaDto,
+    @Req() req: Request,
+  ): Promise<{ bannerMediaId: string; bannerAssetId: string }> {
+    return this.entityMediaService.attachShopBanner(auth.user.id, dto, extractMeta(req));
+  }
+
+  @Delete('banner')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @UseGuards(CsrfGuard, SessionAuthGuard, CapabilitiesGuard)
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  detachShopBanner(
+    @CurrentAuth() auth: AuthenticatedContext,
+    @Req() req: Request,
+  ): Promise<void> {
+    return this.entityMediaService.detachShopBanner(auth.user.id, extractMeta(req));
   }
 }
 
