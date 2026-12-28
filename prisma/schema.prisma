@@ -49,6 +49,13 @@ enum SellerStatus {
   SUSPENDED
 }
 
+enum ShopStatus {
+  DRAFT
+  ACTIVE
+  SUSPENDED
+  CLOSED
+}
+
 enum VendorApplicationStatus {
   DRAFT
   PENDING_REVIEW
@@ -93,6 +100,7 @@ model User {
   sellerProfile             SellerProfile?
   vendorApplication         VendorApplication?
   reviewedVendorApplications VendorApplication[] @relation("VendorApplicationReviewer")
+  suspendedShops            Shop[]              @relation("ShopModerator")
   sessions                  Session[]
   accountTokens             AccountToken[]
   auditLogs                 AuditLog[]          @relation("AuditActor")
@@ -111,9 +119,40 @@ model SellerProfile {
   createdAt DateTime     @default(now())
   updatedAt DateTime     @updatedAt
 
-  products Product[]
+  shop      Shop?
+  products  Product[]
 
   @@index([status, createdAt])
+}
+
+model Shop {
+  id                String        @id @default(cuid()) @db.VarChar(30)
+  sellerProfileId   String        @unique @db.VarChar(30)
+  sellerProfile     SellerProfile @relation(fields: [sellerProfileId], references: [id], onDelete: Restrict)
+  name              String        @db.VarChar(120)
+  slug              String        @unique @db.VarChar(140)
+  shortDescription  String?       @db.VarChar(280)
+  description       String?       @db.Text
+  logoMediaId       String?       @db.VarChar(120)
+  bannerMediaId     String?       @db.VarChar(120)
+  county            String?       @db.VarChar(80)
+  town              String?       @db.VarChar(80)
+  publicEmail       String?       @db.VarChar(255)
+  publicPhone       String?       @db.VarChar(20)
+  status            ShopStatus    @default(DRAFT)
+  publishedAt       DateTime?
+  suspendedAt       DateTime?
+  suspendedByUserId String?       @db.VarChar(30)
+  suspendedBy       User?         @relation("ShopModerator", fields: [suspendedByUserId], references: [id], onDelete: SetNull)
+  suspensionReason  String?       @db.VarChar(500)
+  closedAt          DateTime?
+  closedReason      String?       @db.VarChar(500)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  @@index([status, createdAt])
+  @@index([status, county, town])
+  @@index([status, name])
 }
 
 model VendorApplication {
