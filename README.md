@@ -14,6 +14,7 @@ Kenya-first marketplace scaffold for pre-loved and unused goods. Currency: KES. 
 - `.github/workflows/ci.yml` — starter CI validation workflow.
 - `docs/PHASE-1.md` — setup and safety notes.
 - `docs/product-catalogue.md` — Phase 3.3 categories, brands, and canonical product architecture.
+- `docs/vendor-product-offers.md` — Phase 3.4 vendor product offers and listing management.
 
 ## Quick start
 

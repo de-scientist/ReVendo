@@ -3,8 +3,13 @@
 ## Schema scope
 
 `prisma/schema.prisma` models: `User`, `SellerProfile`, `Shop`, `VendorApplication`, `Category`, `Brand`,
-`CategoryAttributeDefinition`, `Product`, `ProductSpecificationValue`, `Session`, `AccountToken`,
+`CategoryAttributeDefinition`, `Product`, `ProductSpecificationValue`, `ProductOffer`, `Session`, `AccountToken`,
 `AuditLog`, `IdempotencyKey`, `SystemSetting`.
+
+Phase 3.4 additions (`20261228130500_phase3_4_vendor_product_offers`):
+- Added `ProductOffer` (`ProductOfferCondition`, `ProductOfferStatus`, `WarrantyType`, `ReturnPolicyType`) with `ON DELETE RESTRICT` links to `SellerProfile`, `Shop`, and `Product`.
+- Enforced `@@unique([sellerProfileId, vendorSku])`, partial unique index `ProductOffer_shopId_productId_condition_non_archived_key` (`WHERE "status" <> 'ARCHIVED'`), and check constraints `"priceMinor" > 0` and `"stockQuantity" >= 0`.
+- See `docs/vendor-product-offers.md` for full offer lifecycle and commercial invariants.
 
 Phase 3.3 additions (`20261228113000_phase3_3_categories_and_canonical_products`):
 - Evolved `Category` (`CategoryStatus`: `DRAFT`, `ACTIVE`, `ARCHIVED`, `description`, `archivedAt`) and `Product` (`ProductStatus`: `DRAFT`, `ACTIVE`, `ARCHIVED`) from empty Phase 1 placeholders into the canonical catalogue foundation (no vendor/commercial fields on `Product`).

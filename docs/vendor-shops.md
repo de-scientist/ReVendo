@@ -124,6 +124,6 @@ A vendor can publish (`DRAFT` -> `ACTIVE`) only when:
 | --- | --- | --- |
 | `GET /api/v1/shops` | `page`, `pageSize`, `county`, `town`, `search`, `sort` (`newest`, `name_asc`, `name_desc`) | `PublicShopListResponseSchema` (`200`) |
 | `GET /api/v1/shops/:slug` | `:slug` | `PublicShopDetailSchema` (`200`) |
-| `GET /api/v1/shops/:slug/products` | `:slug`, `page`, `pageSize` | `PublicShopProductsResponseSchema` (`200`, empty placeholder in Phase 3.2) |
+| `GET /api/v1/shops/:slug/products` | `:slug`, `page`, `pageSize` | `PublicShopProductsResponseSchema` (`200`, returns active in-stock `ProductOffer` listings as of Phase 3.4) |
 
-All public queries filter by `Shop.status = ACTIVE`, `SellerProfile.status = APPROVED`, and `User.status = ACTIVE`, and return allowlisted DTOs without `sellerProfileId`, private user contact details, or internal moderation fields.
+All public queries filter by `Shop.status = ACTIVE`, `SellerProfile.status = APPROVED`, and `User.status = ACTIVE`, and return allowlisted DTOs without `sellerProfileId`, private user contact details, or internal moderation fields. Suspending a shop atomically suspends its `ACTIVE` and `PENDING_REVIEW` `ProductOffer`s (`OFFER_SUSPENDED`), and reactivating the shop does not automatically reactivate those offers (see `docs/vendor-product-offers.md`).

@@ -141,10 +141,10 @@ All contracts are defined in `packages/contracts/src/catalogue.ts` and exported 
 
 ---
 
-## 9. Phase 3.4 Integration (Future `ProductOffer`)
+## 9. Phase 3.4 Integration (`ProductOffer`)
 
-In Phase 3.4, `ProductOffer` will reference:
+In Phase 3.4, `ProductOffer` references:
 - `productId` -> `Product.id` (must be `ProductStatus.ACTIVE`)
 - `shopId` -> `Shop.id` (must be `ShopStatus.ACTIVE` and owned by an approved vendor)
 
-`ProductOffer` will hold all vendor-specific commercial attributes: `priceMinor` (`BigInt`), `currency`, `stock`, `condition` (`NEW`, `LIKE_NEW`, `GOOD`, `FAIR`), `warrantyTerms`, `returnPolicy`, and offer lifecycle status — leaving the canonical `Product` completely free of vendor commercial data.
+`ProductOffer` holds all vendor-specific commercial attributes (`priceMinor`, `currency`, `stockQuantity`, `condition`, `warrantyType`/`warrantyDurationMonths`/`warrantyDescription`, `returnPolicyType`/`returnWindowDays`/`returnPolicyDescription`, `vendorSku`, and offer lifecycle status), leaving the canonical `Product` completely free of vendor commercial data. See [vendor-product-offers.md](vendor-product-offers.md).
