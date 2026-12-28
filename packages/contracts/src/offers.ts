@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   CurrencySchema,
+  MinorUnitsSchema,
   PaginationInputSchema,
   PositiveMinorUnitsSchema,
   paginatedResponse,
@@ -272,6 +273,53 @@ export const PublicListProductOffersQuerySchema = PaginationInputSchema.extend({
 }).strict();
 export type PublicListProductOffersQuery = z.infer<typeof PublicListProductOffersQuerySchema>;
 
+export const PublicShopProductsSortSchema = z
+  .enum(['newest', 'price_asc', 'price_desc', 'name_asc'])
+  .default('newest');
+export type PublicShopProductsSort = z.infer<typeof PublicShopProductsSortSchema>;
+
+export const PublicShopProductsQuerySchema = z
+  .object({
+    page: z.coerce.number().int().min(1).max(10_000).default(1),
+    pageSize: z.coerce.number().int().min(1).max(50).default(20),
+    search: z.preprocess(
+      (val) => {
+        if (typeof val !== 'string') return val;
+        const trimmed = val.trim().replace(/\s+/g, ' ');
+        return trimmed.length > 0 ? trimmed : undefined;
+      },
+      z.string().min(1).max(100, 'Search query must be at most 100 characters').optional(),
+    ),
+    categoryId: z.string().trim().min(1).max(30).optional(),
+    categorySlug: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .min(2)
+      .max(140)
+      .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Invalid category slug format')
+      .optional(),
+    minPriceMinor: MinorUnitsSchema.optional(),
+    maxPriceMinor: MinorUnitsSchema.optional(),
+    condition: ProductOfferConditionSchema.optional(),
+    sort: PublicShopProductsSortSchema,
+  })
+  .strict()
+  .superRefine((data, ctx) => {
+    if (
+      data.minPriceMinor !== undefined &&
+      data.maxPriceMinor !== undefined &&
+      BigInt(data.minPriceMinor) > BigInt(data.maxPriceMinor)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['minPriceMinor'],
+        message: 'Minimum price cannot exceed maximum price',
+      });
+    }
+  });
+export type PublicShopProductsQuery = z.infer<typeof PublicShopProductsQuerySchema>;
+
 // ---------------------------------------------------------------- response contracts
 export const OfferProductSummarySchema = z.object({
   id: z.string().min(1),
@@ -297,6 +345,7 @@ export const OfferShopSummarySchema = z.object({
   slug: z.string().min(1),
   county: z.string().nullable(),
   town: z.string().nullable(),
+  logoMedia: PublicMediaItemSchema.nullable().optional(),
 });
 export type OfferShopSummary = z.infer<typeof OfferShopSummarySchema>;
 

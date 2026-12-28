@@ -1,6 +1,12 @@
 import { z } from 'zod';
-import { MediaReferenceIdSchema, PaginationInputSchema, paginatedResponse } from './index';
-import { EntityMediaItemSchema } from './media';
+import {
+  CurrencySchema,
+  MediaReferenceIdSchema,
+  MinorUnitsSchema,
+  PaginationInputSchema,
+  paginatedResponse,
+} from './index';
+import { EntityMediaItemSchema, PublicMediaItemSchema } from './media';
 
 // ---------------------------------------------------------------- catalogue enums
 export const CategoryStatusSchema = z.enum(['DRAFT', 'ACTIVE', 'ARCHIVED']);
@@ -253,6 +259,7 @@ export interface CategoryTreeNode {
   parentId: string | null;
   status: CategoryStatus;
   sortOrder: number;
+  productCount?: number;
   children: CategoryTreeNode[];
 }
 
@@ -265,6 +272,7 @@ export const CategoryTreeNodeSchema: z.ZodType<CategoryTreeNode> = z.lazy(() =>
     parentId: z.string().nullable(),
     status: CategoryStatusSchema,
     sortOrder: z.number().int(),
+    productCount: z.number().int().min(0).optional(),
     children: z.array(CategoryTreeNodeSchema),
   }),
 );
@@ -431,3 +439,183 @@ export type ProductResponse = z.infer<typeof ProductResponseSchema>;
 
 export const AdminProductListResponseSchema = paginatedResponse(ProductResponseSchema);
 export type AdminProductListResponse = z.infer<typeof AdminProductListResponseSchema>;
+
+// ---------------------------------------------------------------- public discovery (Phase 3.6)
+export function normalizePublicSearchQuery(input: string): string | undefined {
+  const collapsed = input.trim().replace(/\s+/g, ' ');
+  return collapsed.length > 0 ? collapsed : undefined;
+}
+
+const PublicSearchQueryFieldSchema = z.preprocess(
+  (val) => {
+    if (typeof val !== 'string') return val;
+    const normalized = normalizePublicSearchQuery(val);
+    return normalized === undefined ? undefined : normalized;
+  },
+  z
+    .string()
+    .min(1)
+    .max(100, 'Search query must be at most 100 characters')
+    .optional(),
+);
+
+const PublicBoolQuerySchema = z.preprocess((val) => {
+  if (val === undefined || val === null || val === '') return undefined;
+  if (typeof val === 'boolean') return val;
+  if (typeof val === 'string') {
+    const lower = val.trim().toLowerCase();
+    if (lower === 'true' || lower === '1') return true;
+    if (lower === 'false' || lower === '0') return false;
+  }
+  return val;
+}, z.boolean().optional());
+
+export const PublicProductSortSchema = z.enum([
+  'relevance',
+  'newest',
+  'price_asc',
+  'price_desc',
+  'name_asc',
+]);
+export type PublicProductSort = z.infer<typeof PublicProductSortSchema>;
+
+export const PublicOfferConditionFilterSchema = z.enum([
+  'NEW',
+  'USED',
+  'REFURBISHED',
+  'OPEN_BOX',
+]);
+
+export const PublicListProductsQuerySchema = z
+  .object({
+    page: z.coerce.number().int().min(1).max(10_000).default(1),
+    pageSize: z.coerce.number().int().min(1).max(50).default(20),
+    search: PublicSearchQueryFieldSchema,
+    categoryId: z.string().trim().min(1).max(30).optional(),
+    categorySlug: CatalogueSlugSchema.optional(),
+    brandId: z.string().trim().min(1).max(30).optional(),
+    brandSlug: CatalogueSlugSchema.max(120).optional(),
+    minPriceMinor: MinorUnitsSchema.optional(),
+    maxPriceMinor: MinorUnitsSchema.optional(),
+    condition: PublicOfferConditionFilterSchema.optional(),
+    inStock: PublicBoolQuerySchema,
+    shopId: z.string().trim().min(1).max(30).optional(),
+    shopSlug: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .min(3)
+      .max(80)
+      .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Invalid shop slug format')
+      .optional(),
+    sort: PublicProductSortSchema.optional(),
+  })
+  .strict()
+  .superRefine((data, ctx) => {
+    if (
+      data.minPriceMinor !== undefined &&
+      data.maxPriceMinor !== undefined &&
+      BigInt(data.minPriceMinor) > BigInt(data.maxPriceMinor)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['minPriceMinor'],
+        message: 'Minimum price cannot exceed maximum price',
+      });
+    }
+  });
+export type PublicListProductsQuery = z.infer<typeof PublicListProductsQuerySchema>;
+
+export const PublicCategoryBreadcrumbSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  slug: z.string().min(1),
+});
+export type PublicCategoryBreadcrumb = z.infer<typeof PublicCategoryBreadcrumbSchema>;
+
+export const PublicProductBrandSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  slug: z.string().min(1),
+});
+export type PublicProductBrand = z.infer<typeof PublicProductBrandSchema>;
+
+export const PublicProductOfferSummarySchema = z.object({
+  offerCount: z.number().int().min(1),
+  lowestPriceMinor: MinorUnitsSchema,
+  highestPriceMinor: MinorUnitsSchema,
+  currency: CurrencySchema,
+  inStock: z.literal(true),
+});
+export type PublicProductOfferSummary = z.infer<typeof PublicProductOfferSummarySchema>;
+
+export const PublicProductListItemSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  slug: z.string().min(1),
+  model: z.string().min(1),
+  manufacturerPartNumber: z.string().nullable(),
+  brand: PublicProductBrandSchema,
+  category: PublicCategoryBreadcrumbSchema,
+  primaryMedia: PublicMediaItemSchema.nullable(),
+  offerSummary: PublicProductOfferSummarySchema,
+  publishedAt: z.string().datetime({ offset: true }).nullable(),
+});
+export type PublicProductListItem = z.infer<typeof PublicProductListItemSchema>;
+
+export const PublicProductListResponseSchema = paginatedResponse(PublicProductListItemSchema).extend({
+  totalPages: z.number().int().min(0),
+  hasNextPage: z.boolean(),
+  hasPreviousPage: z.boolean(),
+});
+export type PublicProductListResponse = z.infer<typeof PublicProductListResponseSchema>;
+
+export const PublicProductSpecificationSchema = z.object({
+  key: z.string().min(1),
+  label: z.string().min(1),
+  dataType: AttributeDataTypeSchema,
+  unit: z.string().nullable(),
+  value: z.union([z.string(), z.number(), z.boolean()]),
+});
+export type PublicProductSpecification = z.infer<typeof PublicProductSpecificationSchema>;
+
+export const PublicProductDetailSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  slug: z.string().min(1),
+  description: z.string().min(1),
+  model: z.string().min(1),
+  manufacturerPartNumber: z.string().nullable(),
+  gtin: z.string().nullable(),
+  brand: PublicProductBrandSchema,
+  category: PublicCategoryBreadcrumbSchema,
+  categoryPath: z.array(PublicCategoryBreadcrumbSchema),
+  specifications: z.array(PublicProductSpecificationSchema),
+  media: z.array(PublicMediaItemSchema),
+  offerSummary: PublicProductOfferSummarySchema,
+  publishedAt: z.string().datetime({ offset: true }).nullable(),
+});
+export type PublicProductDetail = z.infer<typeof PublicProductDetailSchema>;
+
+export const PublicListBrandsQuerySchema = z
+  .object({
+    page: z.coerce.number().int().min(1).max(10_000).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(50),
+    search: PublicSearchQueryFieldSchema,
+    categoryId: z.string().trim().min(1).max(30).optional(),
+    categorySlug: CatalogueSlugSchema.optional(),
+  })
+  .strict();
+export type PublicListBrandsQuery = z.infer<typeof PublicListBrandsQuerySchema>;
+
+export const PublicBrandItemSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  slug: z.string().min(1),
+  description: z.string().nullable(),
+  productCount: z.number().int().min(0),
+});
+export type PublicBrandItem = z.infer<typeof PublicBrandItemSchema>;
+
+export const PublicBrandListResponseSchema = paginatedResponse(PublicBrandItemSchema);
+export type PublicBrandListResponse = z.infer<typeof PublicBrandListResponseSchema>;

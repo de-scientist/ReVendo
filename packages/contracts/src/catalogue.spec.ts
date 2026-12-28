@@ -4,12 +4,17 @@ import {
   CreateProductRequestSchema,
   GtinSchema,
   ProductResponseSchema,
+  PublicListProductsQuerySchema,
+  PublicProductDetailSchema,
+  PublicProductListResponseSchema,
+  PublicShopProductsQuerySchema,
   UpdateCategoryRequestSchema,
   UpdateProductRequestSchema,
   isForbiddenSpecificationKey,
   normalizeCatalogueSlug,
   normalizeManufacturerPartNumber,
   normalizeProductModel,
+  normalizePublicSearchQuery,
 } from './index';
 
 describe('Phase 3.3 Catalogue Contracts', () => {
@@ -119,5 +124,122 @@ describe('Phase 3.3 Catalogue Contracts', () => {
       updatedAt: '2026-12-28T10:00:00.000Z',
     });
     expect(parsed.success).toBe(true);
+  });
+
+  it('validates public product discovery query parameters and rejects invalid ranges', () => {
+    expect(normalizePublicSearchQuery('   thinkpad   t14  ')).toBe('thinkpad t14');
+    expect(normalizePublicSearchQuery('    ')).toBeUndefined();
+
+    const valid = PublicListProductsQuerySchema.safeParse({
+      search: '  ThinkPad  ',
+      categorySlug: 'laptops',
+      minPriceMinor: '10000',
+      maxPriceMinor: '500000',
+      condition: 'REFURBISHED',
+      sort: 'price_asc',
+      page: 1,
+      pageSize: 20,
+    });
+    expect(valid.success).toBe(true);
+    if (valid.success) {
+      expect(valid.data.search).toBe('ThinkPad');
+    }
+
+    const emptySearch = PublicListProductsQuerySchema.safeParse({ search: '   ' });
+    expect(emptySearch.success).toBe(true);
+    if (emptySearch.success) {
+      expect(emptySearch.data.search).toBeUndefined();
+    }
+
+    const invertedRange = PublicListProductsQuerySchema.safeParse({
+      minPriceMinor: '500000',
+      maxPriceMinor: '10000',
+    });
+    expect(invertedRange.success).toBe(false);
+
+    const negativePrice = PublicListProductsQuerySchema.safeParse({
+      minPriceMinor: '-100',
+    });
+    expect(negativePrice.success).toBe(false);
+
+    const oversizedPage = PublicListProductsQuerySchema.safeParse({
+      pageSize: 500,
+    });
+    expect(oversizedPage.success).toBe(false);
+
+    const invalidSort = PublicListProductsQuerySchema.safeParse({
+      sort: 'random_sort',
+    });
+    expect(invalidSort.success).toBe(false);
+  });
+
+  it('validates PublicProductListResponseSchema and PublicProductDetailSchema', () => {
+    const listRes = PublicProductListResponseSchema.safeParse({
+      data: [
+        {
+          id: 'prod_1',
+          name: 'Lenovo ThinkPad T14 Gen 5',
+          slug: 'lenovo-thinkpad-t14-gen-5',
+          model: 'ThinkPad T14 Gen 5',
+          manufacturerPartNumber: '21ML0012US',
+          brand: { id: 'brand_1', name: 'Lenovo', slug: 'lenovo' },
+          category: { id: 'cat_1', name: 'Laptops', slug: 'laptops' },
+          primaryMedia: null,
+          offerSummary: {
+            offerCount: 2,
+            lowestPriceMinor: '12500000',
+            highestPriceMinor: '14000000',
+            currency: 'KES',
+            inStock: true,
+          },
+          publishedAt: '2026-12-28T10:00:00.000Z',
+        },
+      ],
+      page: 1,
+      pageSize: 20,
+      total: 1,
+      totalPages: 1,
+      hasNextPage: false,
+      hasPreviousPage: false,
+    });
+    expect(listRes.success).toBe(true);
+
+    const detailRes = PublicProductDetailSchema.safeParse({
+      id: 'prod_1',
+      name: 'Lenovo ThinkPad T14 Gen 5',
+      slug: 'lenovo-thinkpad-t14-gen-5',
+      description: 'Enterprise 14-inch business laptop.',
+      model: 'ThinkPad T14 Gen 5',
+      manufacturerPartNumber: '21ML0012US',
+      gtin: '0197532888123',
+      brand: { id: 'brand_1', name: 'Lenovo', slug: 'lenovo' },
+      category: { id: 'cat_1', name: 'Laptops', slug: 'laptops' },
+      categoryPath: [
+        { id: 'cat_root', name: 'Computers', slug: 'computers' },
+        { id: 'cat_1', name: 'Laptops', slug: 'laptops' },
+      ],
+      specifications: [
+        { key: 'ram_gb', label: 'RAM', dataType: 'NUMBER', unit: 'GB', value: 16 },
+      ],
+      media: [],
+      offerSummary: {
+        offerCount: 2,
+        lowestPriceMinor: '12500000',
+        highestPriceMinor: '14000000',
+        currency: 'KES',
+        inStock: true,
+      },
+      publishedAt: '2026-12-28T10:00:00.000Z',
+    });
+    expect(detailRes.success).toBe(true);
+
+    const shopQuery = PublicShopProductsQuerySchema.safeParse({
+      search: 'ThinkPad',
+      condition: 'NEW',
+      minPriceMinor: '1000',
+      maxPriceMinor: '50000',
+      sort: 'price_asc',
+    });
+    expect(shopQuery.success).toBe(true);
   });
 });
