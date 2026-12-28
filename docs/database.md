@@ -113,3 +113,10 @@ Guidelines for Phase 2+ modules (orders, payments, commission, ledger, payouts):
 ## Phase 2.5 verification note
 
 No schema changes or new migrations were required in Phase 2.5. All 2 applied migrations (`20251012000000_phase1_foundation` and `20261227062500_phase2_1_identity_foundation`) remain forward-only and up to date.
+
+## Phase 3.1 additions (`20261228085000_phase3_1_vendor_onboarding`)
+
+- `VendorApplicationStatus` enum (`DRAFT`, `PENDING_REVIEW`, `APPROVED`, `REJECTED`, `SUSPENDED`, `WITHDRAWN`).
+- `VendorApplication` model (`userId UNIQUE`, `businessName`, `businessDescription`, `businessLocation`, `county`, `town`, `businessEmail`, `businessPhone`, `businessRegistrationNumber`, `supportingDocuments`, `status`, review/rejection/suspension/withdrawal metadata) with `RESTRICT` on `userId` and `SET NULL` on `reviewedByUserId`.
+- Indexes on `VendorApplication(status, createdAt)` and `VendorApplication(county, town)`.
+- See `docs/vendor-onboarding.md` for state transitions, authorization rules, and compliance review notes.
