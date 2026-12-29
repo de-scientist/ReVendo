@@ -11,7 +11,7 @@ import { Badge, type BadgeTone } from './ui/StatusBadge';
 const VENDOR_ORDER_BADGES: Record<VendorOrderStatus, { label: string; tone: BadgeTone }> = {
   AWAITING_PAYMENT: { label: 'Awaiting Payment', tone: 'warning' },
   PAYMENT_PENDING: { label: 'Payment Pending', tone: 'info' },
-  PAID: { label: 'Paid', tone: 'success' },
+  PAID: { label: 'Payment Confirmed · Awaiting Fulfillment', tone: 'success' },
   CANCELLED: { label: 'Cancelled', tone: 'neutral' },
   EXPIRED: { label: 'Expired', tone: 'danger' },
   PROCESSING: { label: 'Processing', tone: 'info' },

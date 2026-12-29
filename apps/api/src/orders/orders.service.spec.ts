@@ -415,6 +415,7 @@ describe('OrdersService (Unit)', () => {
                     quantity: 2,
                     status: InventoryReservationStatus.ACTIVE,
                     expiresAt: FUTURE,
+                    committedAt: null,
                     releasedAt: null,
                     expiredAt: null,
                     consumedAt: null,

@@ -35,6 +35,8 @@ import { APP_ENV } from '../src/config/app-config.module';
 import { AppEnv } from '../src/config/env';
 import { PrismaService } from '../src/database/prisma.service';
 import { PasswordHasherService } from '../src/identity/password-hasher.service';
+import { InventoryService } from '../src/inventory/inventory.service';
+import { ReservationExpirationService } from '../src/orders/reservation-expiration.service';
 import { PaymentEventProcessorService } from '../src/payments/payment-event-processor.service';
 
 interface CsrfSession {
@@ -49,6 +51,8 @@ describe('Phase 6.5 Payment Integration, Verification & Multi-Vendor Reconciliat
   let passwordHasher: PasswordHasherService;
   let sessionService: SessionService;
   let eventProcessor: PaymentEventProcessorService;
+  let inventoryService: InventoryService;
+  let expirationService: ReservationExpirationService;
   let env: AppEnv;
 
   const createdEmails: string[] = [];
@@ -89,6 +93,8 @@ describe('Phase 6.5 Payment Integration, Verification & Multi-Vendor Reconciliat
     passwordHasher = app.get(PasswordHasherService);
     sessionService = app.get(SessionService);
     eventProcessor = app.get(PaymentEventProcessorService);
+    inventoryService = app.get(InventoryService);
+    expirationService = app.get(ReservationExpirationService);
   });
 
   afterAll(async () => {
@@ -516,11 +522,23 @@ describe('Phase 6.5 Payment Integration, Verification & Multi-Vendor Reconciliat
       statusJson.allocations.reduce((s, a) => s + BigInt(a.allocatedAmountMinor), 0n),
     ).toBe(500000n);
 
+    // Phase 6.5-R: Payment commits reservation (COMMITTED) without decrementing physical stockQuantity
     const updatedOffer1 = await prisma.productOffer.findUniqueOrThrow({
       where: { id: fixture.offer1.id },
     });
-    expect(updatedOffer1.stockQuantity).toBe(9);
-    expect(updatedOffer1.reservedQuantity).toBe(0);
+    expect(updatedOffer1.stockQuantity).toBe(10);
+    expect(updatedOffer1.reservedQuantity).toBe(1);
+    expect(updatedOffer1.stockQuantity - updatedOffer1.reservedQuantity).toBe(9);
+
+    const committedReservations = await prisma.inventoryReservation.findMany({
+      where: { checkoutGroupId: fixture.group.id },
+    });
+    expect(committedReservations).toHaveLength(2);
+    for (const r of committedReservations) {
+      expect(r.status).toBe(InventoryReservationStatus.COMMITTED);
+      expect(r.committedAt).not.toBeNull();
+      expect(r.consumedAt).toBeNull();
+    }
 
     // Duplicate callback / stale failure cannot downgrade SUCCEEDED payment
     const staleFail = await eventProcessor.ingestAndProcessEvent(
@@ -718,5 +736,270 @@ describe('Phase 6.5 Payment Integration, Verification & Multi-Vendor Reconciliat
     expect(reconListRes.status).toBe(200);
     const reconList = AdminReconciliationListResponseSchema.parse(await reconListRes.json());
     expect(reconList.total).toBeGreaterThanOrEqual(2);
+  });
+
+  it('Phase 6.5-R lifecycle: protects COMMITTED reservations from expiration and cancellation, preserves stock on reversal, reconciles COMMITTED stock, consumes on fulfillment, and handles concurrency', async () => {
+    const buyer = await createUserWithSession();
+    const csrf = await getCsrf(buyer.sidCookie);
+    const fixture = await createMultiVendorOrderFixture(buyer.user.id, { stockQty: 10 });
+
+    // 1. Complete payment -> COMMITTED reservations, stockQuantity=10, reservedQuantity=1
+    const initRes = await fetch(`${baseUrl}/payments/intents`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: `${buyer.sidCookie}; ${csrf.csrfCookie}`,
+        'X-CSRF-Token': csrf.csrfToken,
+        'Idempotency-Key': `idem_p65r_${Date.now()}`,
+      },
+      body: JSON.stringify({
+        checkoutGroupId: fixture.group.id,
+        paymentMethod: 'SIMULATION',
+        simulateOutcome: 'SUCCEED',
+      }),
+    });
+    expect(initRes.status).toBe(201);
+    const initJson = InitiatePaymentResponseSchema.parse(await initRes.json());
+
+    // 2. Expiration worker NEVER expires COMMITTED reservations even if expiresAt is in the past
+    const pastTime = new Date(Date.now() + 60 * 60_000);
+    const expResult = await expirationService.expireDueReservations({
+      now: pastTime,
+      checkoutGroupId: fixture.group.id,
+    });
+    expect(expResult.expiredReservationCount).toBe(0);
+    expect(expResult.expiredVendorOrderCount).toBe(0);
+    expect(expResult.expiredCheckoutGroupCount).toBe(0);
+
+    // 3. Reconciliation includes COMMITTED reservations (no false mismatch)
+    const reconBefore = await inventoryService.reconcileReservedQuantities();
+    const offer1Mismatch = reconBefore.discrepancies.find(
+      (d) => d.productOfferId === fixture.offer1.id,
+    );
+    expect(offer1Mismatch).toBeUndefined();
+
+    // 4. Paid-order cancellation via unpaid endpoints is rejected and does NOT release COMMITTED stock
+    const cancelGroupRes = await fetch(
+      `${baseUrl}/orders/groups/${fixture.group.id}/cancel`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: `${buyer.sidCookie}; ${csrf.csrfCookie}`,
+          'X-CSRF-Token': csrf.csrfToken,
+        },
+        body: JSON.stringify({ reason: 'Attempt cancel after payment' }),
+      },
+    );
+    expect(cancelGroupRes.status).toBe(409);
+
+    const cancelVoRes = await fetch(`${baseUrl}/orders/${fixture.vo1.id}/cancel`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: `${buyer.sidCookie}; ${csrf.csrfCookie}`,
+        'X-CSRF-Token': csrf.csrfToken,
+      },
+      body: JSON.stringify({ reason: 'Attempt vendor order cancel after payment' }),
+    });
+    expect(cancelVoRes.status).toBe(409);
+
+    const offer1AfterCancelAttempt = await prisma.productOffer.findUniqueOrThrow({
+      where: { id: fixture.offer1.id },
+    });
+    expect(offer1AfterCancelAttempt.stockQuantity).toBe(10);
+    expect(offer1AfterCancelAttempt.reservedQuantity).toBe(1);
+
+    // 5. Payment reversal preserves evidence, marks allocations REVERSED, and does NOT blindly release COMMITTED stock
+    const reversalResult = await eventProcessor.ingestAndProcessEvent(
+      {
+        provider: 'SIMULATION',
+        providerEventId: `rev_evt_${Date.now()}`,
+        eventType: 'SIMULATION_PAYMENT_REVERSED',
+        outcome: 'REVERSED',
+        providerRequestId: initJson.attempt.providerRequestId ?? undefined,
+        providerTransactionRef: initJson.attempt.providerTransactionRef ?? undefined,
+        merchantReference: initJson.attempt.merchantReference,
+        amountMinor: 500000n,
+        currency: 'KES',
+        sanitizedPayload: { reversed: true },
+      },
+      'SIMULATION',
+    );
+    expect(reversalResult.processingStatus).toBe('PROCESSED');
+
+    const intentAfterRev = await prisma.paymentIntent.findUniqueOrThrow({
+      where: { id: initJson.paymentIntent.id },
+      include: { allocations: true, events: true },
+    });
+    expect(intentAfterRev.status).toBe(PaymentIntentStatus.REVERSED);
+    expect(intentAfterRev.events.length).toBeGreaterThanOrEqual(2);
+    expect(intentAfterRev.allocations.every((a) => a.status === 'REVERSED')).toBe(true);
+
+    const offer1AfterRev = await prisma.productOffer.findUniqueOrThrow({
+      where: { id: fixture.offer1.id },
+    });
+    expect(offer1AfterRev.stockQuantity).toBe(10);
+    expect(offer1AfterRev.reservedQuantity).toBe(1);
+
+    // 6. Future fulfillment boundary: consumeCommittedReservationsForFulfillment atomically deducts stockQuantity & reservedQuantity
+    const resList = await prisma.inventoryReservation.findMany({
+      where: { checkoutGroupId: fixture.group.id },
+    });
+    const consumeResult = await prisma.$transaction((tx) =>
+      inventoryService.consumeCommittedReservationsForFulfillment(
+        tx,
+        resList.map((r) => r.id),
+      ),
+    );
+    expect(consumeResult.consumedCount).toBe(2);
+
+    const offer1AfterFulfill = await prisma.productOffer.findUniqueOrThrow({
+      where: { id: fixture.offer1.id },
+    });
+    expect(offer1AfterFulfill.stockQuantity).toBe(9);
+    expect(offer1AfterFulfill.reservedQuantity).toBe(0);
+
+    // 7. Concurrent payment callbacks cannot double-allocate a single PaymentIntent
+    const concFixture = await createMultiVendorOrderFixture(buyer.user.id, { stockQty: 5 });
+    const concIntent = await prisma.paymentIntent.create({
+      data: {
+        intentNumber: `PAY-CONC-${Date.now()}`,
+        checkoutGroupId: concFixture.group.id,
+        buyerUserId: buyer.user.id,
+        environment: 'SIMULATION',
+        amountMinor: 500000n,
+        currency: 'KES',
+        status: 'PENDING',
+        selectedMethod: 'SIMULATION',
+        referenceCode: `RVCONC${Date.now().toString().slice(-6)}`,
+        expiresAt: concFixture.group.reservationExpiresAt,
+      },
+    });
+    const concAttempt = await prisma.paymentAttempt.create({
+      data: {
+        attemptNumber: `ATT-CONC-${Date.now()}`,
+        paymentIntentId: concIntent.id,
+        checkoutGroupId: concFixture.group.id,
+        environment: 'SIMULATION',
+        provider: 'SIMULATION',
+        paymentMethod: 'SIMULATION',
+        merchantReference: `RV_CONC_${Date.now()}`,
+        providerRequestId: `SIM_CONC_${Date.now()}`,
+        amountMinor: 500000n,
+        currency: 'KES',
+        status: 'AWAITING_PROVIDER',
+      },
+    });
+
+    const [c1, c2] = await Promise.all([
+      eventProcessor.ingestAndProcessEvent(
+        {
+          provider: 'SIMULATION',
+          providerEventId: `conc_evt_1_${Date.now()}`,
+          eventType: 'SIMULATION_PAYMENT_SUCCEEDED',
+          outcome: 'SUCCEEDED',
+          providerRequestId: concAttempt.providerRequestId!,
+          providerTransactionRef: `SIM_CONC_TXN_${Date.now()}`,
+          merchantReference: concAttempt.merchantReference,
+          amountMinor: 500000n,
+          currency: 'KES',
+          sanitizedPayload: { cb: 1 },
+        },
+        'SIMULATION',
+      ),
+      eventProcessor.ingestAndProcessEvent(
+        {
+          provider: 'SIMULATION',
+          providerEventId: `conc_evt_2_${Date.now()}`,
+          eventType: 'SIMULATION_PAYMENT_SUCCEEDED',
+          outcome: 'SUCCEEDED',
+          providerRequestId: concAttempt.providerRequestId!,
+          providerTransactionRef: `SIM_CONC_TXN_${Date.now()}`,
+          merchantReference: concAttempt.merchantReference,
+          amountMinor: 500000n,
+          currency: 'KES',
+          sanitizedPayload: { cb: 2 },
+        },
+        'SIMULATION',
+      ),
+    ]);
+    const processedStatuses = [c1.processingStatus, c2.processingStatus].sort();
+    expect(processedStatuses).toEqual(['IGNORED_DUPLICATE', 'PROCESSED']);
+    const concAllocations = await prisma.paymentAllocation.count({
+      where: { paymentIntentId: concIntent.id },
+    });
+    expect(concAllocations).toBe(2);
+
+    // 8. Concurrent expiration and payment processing cannot produce an invalid state
+    const raceFixture = await createMultiVendorOrderFixture(buyer.user.id, { stockQty: 5 });
+    const raceIntent = await prisma.paymentIntent.create({
+      data: {
+        intentNumber: `PAY-RACE-${Date.now()}`,
+        checkoutGroupId: raceFixture.group.id,
+        buyerUserId: buyer.user.id,
+        environment: 'SIMULATION',
+        amountMinor: 500000n,
+        currency: 'KES',
+        status: 'PENDING',
+        selectedMethod: 'SIMULATION',
+        referenceCode: `RVRACE${Date.now().toString().slice(-6)}`,
+        expiresAt: raceFixture.group.reservationExpiresAt,
+      },
+    });
+    const raceAttempt = await prisma.paymentAttempt.create({
+      data: {
+        attemptNumber: `ATT-RACE-${Date.now()}`,
+        paymentIntentId: raceIntent.id,
+        checkoutGroupId: raceFixture.group.id,
+        environment: 'SIMULATION',
+        provider: 'SIMULATION',
+        paymentMethod: 'SIMULATION',
+        merchantReference: `RV_RACE_${Date.now()}`,
+        providerRequestId: `SIM_RACE_${Date.now()}`,
+        amountMinor: 500000n,
+        currency: 'KES',
+        status: 'AWAITING_PROVIDER',
+      },
+    });
+    const raceNow = new Date(raceFixture.group.reservationExpiresAt.getTime() + 1000);
+    await Promise.all([
+      expirationService.expireDueReservations({
+        now: raceNow,
+        checkoutGroupId: raceFixture.group.id,
+      }),
+      eventProcessor.ingestAndProcessEvent(
+        {
+          provider: 'SIMULATION',
+          providerEventId: `race_evt_${Date.now()}`,
+          eventType: 'SIMULATION_PAYMENT_SUCCEEDED',
+          outcome: 'SUCCEEDED',
+          providerRequestId: raceAttempt.providerRequestId!,
+          providerTransactionRef: `SIM_RACE_TXN_${Date.now()}`,
+          merchantReference: raceAttempt.merchantReference,
+          amountMinor: 500000n,
+          currency: 'KES',
+          sanitizedPayload: { race: true },
+        },
+        'SIMULATION',
+      ),
+    ]);
+
+    const raceRes = await prisma.inventoryReservation.findMany({
+      where: { checkoutGroupId: raceFixture.group.id },
+    });
+    const raceOffer1 = await prisma.productOffer.findUniqueOrThrow({
+      where: { id: raceFixture.offer1.id },
+    });
+    const raceStatuses = new Set(raceRes.map((r) => r.status));
+    // Either all COMMITTED (reserved=1, stock=5) or all EXPIRED (reserved=0, stock=5), never mixed or negative
+    expect(raceStatuses.size).toBe(1);
+    expect(raceOffer1.stockQuantity).toBe(5);
+    if (raceStatuses.has(InventoryReservationStatus.COMMITTED)) {
+      expect(raceOffer1.reservedQuantity).toBe(1);
+    } else {
+      expect(raceStatuses.has(InventoryReservationStatus.EXPIRED)).toBe(true);
+      expect(raceOffer1.reservedQuantity).toBe(0);
+    }
   });
 });

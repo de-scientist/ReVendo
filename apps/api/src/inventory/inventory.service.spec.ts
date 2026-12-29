@@ -143,8 +143,22 @@ describe('InventoryService (Unit)', () => {
       $queryRaw: jest
         .fn()
         .mockResolvedValueOnce([
-          { offerId: 'offer_safe', stockQuantity: 10, offerReservedQuantity: 5, activeReservationSum: 2n },
-          { offerId: 'offer_unsafe', stockQuantity: 3, offerReservedQuantity: 1, activeReservationSum: 5n },
+          {
+            offerId: 'offer_safe',
+            stockQuantity: 10,
+            offerReservedQuantity: 5,
+            activeReservationSum: 1n,
+            committedReservationSum: 1n,
+            stockHoldingSum: 2n,
+          },
+          {
+            offerId: 'offer_unsafe',
+            stockQuantity: 3,
+            offerReservedQuantity: 1,
+            activeReservationSum: 2n,
+            committedReservationSum: 3n,
+            stockHoldingSum: 5n,
+          },
         ])
         .mockResolvedValueOnce([
           { id: 'offer_safe', stockQuantity: 10, reservedQuantity: 5, priceMinor: 100n, currency: 'KES', status: 'ACTIVE' },
@@ -164,10 +178,63 @@ describe('InventoryService (Unit)', () => {
     expect(result.discrepanciesFound).toBe(2);
     expect(result.correctedCount).toBe(1);
     expect(result.operatorInterventionCount).toBe(1);
+    expect(result.discrepancies[0].committedReservationSum).toBe(1);
+    expect(result.discrepancies[0].stockHoldingSum).toBe(2);
     expect(tx.productOffer.update).toHaveBeenCalledTimes(1);
     expect(tx.productOffer.update).toHaveBeenCalledWith({
       where: { id: 'offer_safe' },
       data: { reservedQuantity: 2 },
     });
+  });
+
+  it('commits ACTIVE reservations for payment without modifying physical stock', async () => {
+    const future = new Date(Date.now() + 60_000);
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([
+        { id: 'res_1', status: 'ACTIVE', expiresAt: future },
+      ]),
+      inventoryReservation: {
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+
+    const result = await service.commitReservationsForPayment(tx as never, ['res_1']);
+    expect(result.committedCount).toBe(1);
+    expect(tx.inventoryReservation.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: 'COMMITTED' }),
+      }),
+    );
+  });
+
+  it('consumes COMMITTED reservations for fulfillment and rejects non-COMMITTED ones', async () => {
+    const txOk = {
+      $queryRaw: jest
+        .fn()
+        .mockResolvedValueOnce([
+          { id: 'res_1', productOfferId: 'offer_1', quantity: 2, status: 'COMMITTED' },
+        ])
+        .mockResolvedValueOnce([
+          { id: 'offer_1', stockQuantity: 10, reservedQuantity: 2, priceMinor: 100n, currency: 'KES', status: 'ACTIVE' },
+        ]),
+      $executeRaw: jest.fn().mockResolvedValue(1),
+      inventoryReservation: {
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+
+    const ok = await service.consumeCommittedReservationsForFulfillment(txOk as never, ['res_1']);
+    expect(ok.consumedCount).toBe(1);
+    expect(txOk.$executeRaw).toHaveBeenCalledTimes(1);
+
+    const txBad = {
+      $queryRaw: jest.fn().mockResolvedValueOnce([
+        { id: 'res_2', productOfferId: 'offer_1', quantity: 2, status: 'ACTIVE' },
+      ]),
+    };
+
+    await expect(
+      service.consumeCommittedReservationsForFulfillment(txBad as never, ['res_2']),
+    ).rejects.toBeInstanceOf(ConflictException);
   });
 });

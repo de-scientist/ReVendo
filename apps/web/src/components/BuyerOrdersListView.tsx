@@ -13,7 +13,7 @@ const GROUP_STATUS_BADGES: Record<CheckoutGroupStatus, { label: string; tone: Ba
   AWAITING_PAYMENT: { label: 'Awaiting Payment', tone: 'warning' },
   PAYMENT_PENDING: { label: 'Payment Pending', tone: 'info' },
   PARTIALLY_PAID: { label: 'Partially Paid', tone: 'info' },
-  PAID: { label: 'Paid', tone: 'success' },
+  PAID: { label: 'Payment Confirmed · Awaiting Fulfillment', tone: 'success' },
   CANCELLED: { label: 'Cancelled', tone: 'neutral' },
   EXPIRED: { label: 'Expired', tone: 'danger' },
   COMPLETED: { label: 'Completed', tone: 'success' },
@@ -88,11 +88,15 @@ export function BuyerOrdersListView({
                   <div className="checkout-quote-title-row">
                     <h2 style={{ margin: 0, fontSize: '1.05rem' }}>{group.orderNumber}</h2>
                     <Badge tone={badge.tone}>{badge.label}</Badge>
-                    <Badge tone="neutral">Unpaid</Badge>
+                    {(group.status === 'AWAITING_PAYMENT' || group.status === 'PAYMENT_PENDING') && (
+                      <Badge tone="neutral">{group.paymentStatus}</Badge>
+                    )}
                   </div>
                   <p className="checkout-quote-meta">
-                    Placed {formatTimestamp(group.createdAt)} · Reservation expires{' '}
-                    {formatTimestamp(group.reservationExpiresAt)}
+                    Placed {formatTimestamp(group.createdAt)}
+                    {group.status === 'PAID'
+                      ? ' · Inventory committed (awaiting fulfillment)'
+                      : ` · Reservation expires ${formatTimestamp(group.reservationExpiresAt)}`}
                   </p>
                   <p className="checkout-vendor-location">
                     {group.vendorOrderCount} vendor order{group.vendorOrderCount === 1 ? '' : 's'} ·{' '}

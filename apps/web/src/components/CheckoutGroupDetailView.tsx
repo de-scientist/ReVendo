@@ -24,7 +24,7 @@ const GROUP_STATUS_BADGES: Record<CheckoutGroupStatus, { label: string; tone: Ba
   AWAITING_PAYMENT: { label: 'Awaiting Payment', tone: 'warning' },
   PAYMENT_PENDING: { label: 'Payment Pending', tone: 'info' },
   PARTIALLY_PAID: { label: 'Partially Paid', tone: 'info' },
-  PAID: { label: 'Paid', tone: 'success' },
+  PAID: { label: 'Payment Confirmed · Awaiting Fulfillment', tone: 'success' },
   CANCELLED: { label: 'Cancelled', tone: 'neutral' },
   EXPIRED: { label: 'Expired', tone: 'danger' },
   COMPLETED: { label: 'Completed', tone: 'success' },
@@ -33,7 +33,7 @@ const GROUP_STATUS_BADGES: Record<CheckoutGroupStatus, { label: string; tone: Ba
 const VENDOR_ORDER_BADGES: Record<VendorOrderStatus, { label: string; tone: BadgeTone }> = {
   AWAITING_PAYMENT: { label: 'Awaiting Payment', tone: 'warning' },
   PAYMENT_PENDING: { label: 'Payment Pending', tone: 'info' },
-  PAID: { label: 'Paid', tone: 'success' },
+  PAID: { label: 'Payment Confirmed · Awaiting Fulfillment', tone: 'success' },
   CANCELLED: { label: 'Cancelled', tone: 'neutral' },
   EXPIRED: { label: 'Expired', tone: 'danger' },
   PROCESSING: { label: 'Processing', tone: 'info' },
@@ -146,9 +146,17 @@ export function CheckoutGroupDetailView({
         </div>
       )}
 
-      <div className="checkout-alert-warning" role="status">
-        <strong>Payment has not been processed.</strong> {group.paymentNotice}
-      </div>
+      {(group.status === 'AWAITING_PAYMENT' || group.status === 'PAYMENT_PENDING') && (
+        <div className="checkout-alert-warning" role="status">
+          <strong>Payment has not been processed.</strong> {group.paymentNotice}
+        </div>
+      )}
+
+      {group.status === 'PAID' && (
+        <div className="checkout-banner-success" role="status">
+          <strong>Payment confirmed.</strong> Inventory is committed and awaiting vendor fulfillment.
+        </div>
+      )}
 
       <div className="checkout-layout">
         <section className="checkout-main" aria-label="Checkout group details">
@@ -157,13 +165,12 @@ export function CheckoutGroupDetailView({
               <div className="checkout-quote-title-row">
                 <h2 style={{ margin: 0 }}>{group.orderNumber}</h2>
                 <Badge tone={groupBadge.tone}>{groupBadge.label}</Badge>
-                <Badge tone={group.status === 'PAID' ? 'success' : 'neutral'}>
-                  {group.status === 'PAID' ? 'PAID' : group.paymentStatus}
-                </Badge>
               </div>
               <p className="checkout-quote-meta">
-                Created {formatTimestamp(group.createdAt)} · Inventory reservation expires{' '}
-                {formatTimestamp(group.reservationExpiresAt)}
+                Created {formatTimestamp(group.createdAt)}
+                {group.status === 'PAID'
+                  ? ' · Inventory committed (awaiting fulfillment)'
+                  : ` · Inventory reservation expires ${formatTimestamp(group.reservationExpiresAt)}`}
               </p>
             </div>
 
@@ -245,8 +252,12 @@ export function CheckoutGroupDetailView({
                           {item.reservation && (
                             <p className="checkout-item-meta">
                               Reservation {item.reservation.reservationRef}:{' '}
-                              <strong>{item.reservation.status}</strong> (expires{' '}
-                              {formatTimestamp(item.reservation.expiresAt)})
+                              <strong>{item.reservation.status}</strong>{' '}
+                              {item.reservation.status === 'COMMITTED'
+                                ? '(committed — awaiting fulfillment)'
+                                : item.reservation.status === 'CONSUMED'
+                                  ? '(consumed on fulfillment)'
+                                  : `(expires ${formatTimestamp(item.reservation.expiresAt)})`}
                             </p>
                           )}
                         </div>

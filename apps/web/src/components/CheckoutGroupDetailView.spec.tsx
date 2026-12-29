@@ -104,6 +104,7 @@ const sampleGroup: CheckoutGroupDetail = {
             quantity: 2,
             status: 'ACTIVE',
             expiresAt: '2026-12-29T18:00:00.000Z',
+            committedAt: null,
             releasedAt: null,
             expiredAt: null,
             consumedAt: null,
@@ -169,6 +170,7 @@ const sampleGroup: CheckoutGroupDetail = {
             quantity: 1,
             status: 'ACTIVE',
             expiresAt: '2026-12-29T18:00:00.000Z',
+            committedAt: null,
             releasedAt: null,
             expiredAt: null,
             consumedAt: null,
@@ -191,5 +193,37 @@ describe('CheckoutGroupDetailView', () => {
     expect(screen.getByText(/RES-2026-001/)).toBeTruthy();
     expect(screen.getByText(/Cancel Entire Order Group/i)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /pay now/i })).toBeNull();
+  });
+
+  it('displays payment confirmed and awaiting fulfillment for PAID orders with COMMITTED reservations without claiming dispatched/fulfilled', () => {
+    const paidGroup: CheckoutGroupDetail = {
+      ...sampleGroup,
+      status: 'PAID',
+      canCancel: false,
+      vendorOrders: sampleGroup.vendorOrders.map((vo) => ({
+        ...vo,
+        status: 'PAID',
+        canCancel: false,
+        items: vo.items.map((item) => ({
+          ...item,
+          reservation: item.reservation
+            ? {
+                ...item.reservation,
+                status: 'COMMITTED',
+                committedAt: '2026-12-29T17:50:00.000Z',
+              }
+            : null,
+        })),
+      })),
+    };
+
+    render(<CheckoutGroupDetailView initialGroup={paidGroup} />);
+
+    expect(screen.getByText(/Payment confirmed\./i)).toBeTruthy();
+    expect(screen.getByText(/Inventory is committed and awaiting vendor fulfillment\./i)).toBeTruthy();
+    expect(screen.getAllByText(/COMMITTED/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText(/Payment has not been processed\./i)).toBeNull();
+    expect(screen.queryByText(/Cancel Entire Order Group/i)).toBeNull();
+    expect(screen.queryByText(/dispatched/i)).toBeNull();
   });
 });
