@@ -11,6 +11,7 @@ import { CheckoutModule } from './checkout/checkout.module';
 import { CommissionModule } from './commission/commission.module';
 import { AppConfigModule } from './config/app-config.module';
 import { DatabaseModule } from './database/database.module';
+import { DisputesModule } from './disputes/disputes.module';
 import { EmailModule } from './email/email.module';
 import { FulfillmentModule } from './fulfillment/fulfillment.module';
 import { HealthModule } from './health/health.module';
@@ -20,6 +21,8 @@ import { MediaModule } from './media/media.module';
 import { OffersModule } from './offers/offers.module';
 import { OrdersModule } from './orders/orders.module';
 import { PaymentsModule } from './payments/payments.module';
+import { RefundsModule } from './refunds/refunds.module';
+import { ReturnsModule } from './returns/returns.module';
 import { ShopsModule } from './shops/shops.module';
 import { VendorsModule } from './vendors/vendors.module';
 
@@ -51,6 +54,9 @@ import { VendorsModule } from './vendors/vendors.module';
     OrdersModule,
     PaymentsModule,
     FulfillmentModule,
+    ReturnsModule,
+    RefundsModule,
+    DisputesModule,
     AuditModule,
   ],
   providers: [
