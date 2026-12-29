@@ -43,6 +43,7 @@ export const CHECKOUT_CART_INCLUDE = {
           priceMinor: true,
           currency: true,
           stockQuantity: true,
+          reservedQuantity: true,
           condition: true,
           status: true,
           vendorSku: true,

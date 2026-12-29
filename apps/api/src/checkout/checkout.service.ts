@@ -598,7 +598,10 @@ export class CheckoutService {
             currency: DEFAULT_CURRENCY,
             priceObservedAt: preparedItem.cartItem.priceObservedAt ?? now,
             priceAcknowledgedAt: preparedItem.cartItem.priceAcknowledgedAt,
-            availableStockAtQuote: offer.stockQuantity,
+            availableStockAtQuote: Math.max(
+              0,
+              offer.stockQuantity - (offer.reservedQuantity ?? 0),
+            ),
           },
         });
 
@@ -692,7 +695,8 @@ export class CheckoutService {
         });
       }
 
-      if (offer.stockQuantity <= 0) {
+      const availableStock = Math.max(0, offer.stockQuantity - (offer.reservedQuantity ?? 0));
+      if (availableStock <= 0) {
         failures.push({
           cartItemId: item.id,
           productOfferId: offer.id,
@@ -700,13 +704,13 @@ export class CheckoutService {
           code: 'OUT_OF_STOCK',
           message: `${productName} is out of stock.`,
         });
-      } else if (item.quantity > offer.stockQuantity) {
+      } else if (item.quantity > availableStock) {
         failures.push({
           cartItemId: item.id,
           productOfferId: offer.id,
           productName,
           code: 'INSUFFICIENT_STOCK',
-          message: `Only ${offer.stockQuantity} unit(s) of ${productName} are currently available.`,
+          message: `Only ${availableStock} unit(s) of ${productName} are currently available.`,
         });
       }
 

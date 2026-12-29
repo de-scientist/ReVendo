@@ -69,6 +69,7 @@ function makeCartItemRecord(
       priceMinor: 12500000n,
       currency: 'KES',
       stockQuantity,
+      reservedQuantity: 0,
       condition: ProductOfferCondition.REFURBISHED,
       status: offerStatus,
       vendorSku: 'TP-X1-001',
@@ -206,6 +207,7 @@ describe('CartService (unit)', () => {
       id: 'offer_1',
       currency: 'KES',
       stockQuantity: 5,
+      reservedQuantity: 0,
       priceMinor: 12500000n,
     });
     repo.findCartItemInCart.mockResolvedValueOnce({ id: 'item_1', quantity: 2 });
@@ -251,6 +253,7 @@ describe('CartService (unit)', () => {
       id: 'offer_1',
       currency: 'KES',
       stockQuantity: 2,
+      reservedQuantity: 0,
       priceMinor: 1000n,
     });
     repo.findCartItemInCart.mockResolvedValue(null);
@@ -438,6 +441,7 @@ describe('CartService (unit)', () => {
         id: 'offer_1',
         currency: 'KES',
         stockQuantity: 5,
+        reservedQuantity: 0,
         priceMinor: 14000000n,
       });
       txMock.cartItem.updateMany.mockResolvedValue({ count: 1 });

@@ -132,9 +132,10 @@ export class CartService {
         );
       }
 
-      if (nextQuantity > offer.stockQuantity) {
+      const availableStock = Math.max(0, offer.stockQuantity - (offer.reservedQuantity ?? 0));
+      if (nextQuantity > availableStock) {
         throw new ConflictException(
-          `Requested quantity exceeds available stock (${offer.stockQuantity} available)`,
+          `Requested quantity exceeds available stock (${availableStock} available)`,
         );
       }
 
@@ -211,9 +212,10 @@ export class CartService {
         throw new ConflictException('This offer is no longer available for purchase');
       }
 
-      if (quantity > offer.stockQuantity) {
+      const availableStock = Math.max(0, offer.stockQuantity - (offer.reservedQuantity ?? 0));
+      if (quantity > availableStock) {
         throw new ConflictException(
-          `Requested quantity exceeds available stock (${offer.stockQuantity} available)`,
+          `Requested quantity exceeds available stock (${availableStock} available)`,
         );
       }
 
@@ -287,7 +289,8 @@ export class CartService {
         );
       }
 
-      if (offer.stockQuantity <= 0) {
+      const availableStock = Math.max(0, offer.stockQuantity - (offer.reservedQuantity ?? 0));
+      if (availableStock <= 0) {
         throw new ConflictException(
           'This offer is currently out of stock and its price cannot be acknowledged',
         );

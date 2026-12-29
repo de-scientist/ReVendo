@@ -52,6 +52,7 @@ const OFFER_DETAIL_SELECT = {
   priceMinor: true,
   currency: true,
   stockQuantity: true,
+  reservedQuantity: true,
   condition: true,
   status: true,
   offerTitle: true,
@@ -344,6 +345,15 @@ export class OffersService {
           returnWindowDays: mergedReturnWindow,
           returnPolicyDescription: mergedReturnDesc,
         });
+
+        if (
+          patch.stockQuantity !== undefined &&
+          patch.stockQuantity < (existing.reservedQuantity ?? 0)
+        ) {
+          throw new ConflictException(
+            `Cannot reduce stockQuantity below active reservedQuantity (${existing.reservedQuantity ?? 0})`,
+          );
+        }
 
         const materialChangeOnActive =
           existing.status === ProductOfferStatus.ACTIVE &&

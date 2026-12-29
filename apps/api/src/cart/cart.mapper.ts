@@ -139,15 +139,17 @@ export function toCartItemResponse(
     });
   }
 
-  if (offer.stockQuantity <= 0) {
+  const availableStock = Math.max(0, offer.stockQuantity - (offer.reservedQuantity ?? 0));
+
+  if (availableStock <= 0) {
     issues.push({
       code: 'OUT_OF_STOCK',
       message: 'This item is currently out of stock.',
     });
-  } else if (item.quantity > offer.stockQuantity) {
+  } else if (item.quantity > availableStock) {
     issues.push({
       code: 'INSUFFICIENT_STOCK',
-      message: `Only ${offer.stockQuantity} unit(s) currently available.`,
+      message: `Only ${availableStock} unit(s) currently available.`,
     });
   }
 
@@ -175,14 +177,14 @@ export function toCartItemResponse(
     isCartExpired,
     isBuyerInactive,
     eligibility.reasons,
-    offer.stockQuantity,
+    availableStock,
     item.quantity,
     priceChanged,
   );
   const availabilityStatus = determineAvailabilityStatus(
     isCartExpired,
     eligibility.isEligible && !isBuyerInactive,
-    offer.stockQuantity,
+    availableStock,
     item.quantity,
   );
   const isAvailable = availabilityStatus === 'AVAILABLE';
@@ -220,7 +222,7 @@ export function toCartItemResponse(
     isEligibleForCheckout,
     actionRequired,
     unavailableReason,
-    availableStock: Math.max(0, offer.stockQuantity),
+    availableStock,
     condition: offer.condition,
     vendorSku: offer.vendorSku,
     warrantyType: offer.warrantyType,

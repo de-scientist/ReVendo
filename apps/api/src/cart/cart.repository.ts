@@ -16,6 +16,7 @@ export const CART_ITEM_WITH_OFFER_INCLUDE = {
       priceMinor: true,
       currency: true,
       stockQuantity: true,
+      reservedQuantity: true,
       condition: true,
       status: true,
       vendorSku: true,
@@ -206,6 +207,7 @@ export class CartRepository {
         id: true,
         currency: true,
         stockQuantity: true,
+        reservedQuantity: true,
         priceMinor: true,
       },
     });
