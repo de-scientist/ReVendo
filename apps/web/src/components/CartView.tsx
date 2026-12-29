@@ -524,7 +524,16 @@ export function CartView({
             Items in your cart are not reserved and prices are not locked until checkout.
           </p>
 
-          <div style={{ marginTop: '16px' }}>
+          <div style={{ marginTop: '16px', display: 'grid', gap: '10px' }}>
+            {cart.isCartValid && cart.eligibleItemCount > 0 && (
+              <Link
+                href="/checkout"
+                className="btn btn-primary"
+                style={{ width: '100%', textAlign: 'center', display: 'block' }}
+              >
+                Prepare Checkout Quote
+              </Link>
+            )}
             <Link
               href="/products"
               className="btn-secondary"
