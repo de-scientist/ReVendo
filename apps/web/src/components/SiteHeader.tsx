@@ -2,6 +2,7 @@ import Link from 'next/link';
 import type { PublicUser } from '@revendo/contracts';
 import { CartNavLink } from './CartNavLink';
 import { LogoutButton } from './LogoutButton';
+import { NotificationBellLink } from './NotificationBellLink';
 
 export function SiteHeader({
   initialSearch = '',
@@ -43,6 +44,7 @@ export function SiteHeader({
           <Link href="/shops">Shops</Link>
           <CartNavLink isAuthenticated={Boolean(user)} />
           {user && <Link href="/orders">Orders</Link>}
+          {user && <NotificationBellLink isAuthenticated={Boolean(user)} />}
           {isVendorOrBuyer && <Link href="/vendor">Vendor Portal</Link>}
           {isAdmin && <Link href="/admin">Admin Portal</Link>}
           {user ? (

@@ -16,6 +16,7 @@ const ADMIN_NAV: PortalNavItem[] = [
   { href: '/admin/finance', label: 'Finance & Settlements' },
   { href: '/admin/fulfillments', label: 'Fulfillment Oversight' },
   { href: '/admin/returns', label: 'Returns, Refunds & Disputes' },
+  { href: '/admin/operations', label: 'Operations & Queues' },
   { href: '/admin/audit', label: 'Audit Log' },
 ];
 
