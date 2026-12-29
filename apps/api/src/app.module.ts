@@ -18,10 +18,15 @@ import { FulfillmentModule } from './fulfillment/fulfillment.module';
 import { HealthModule } from './health/health.module';
 import { IdentityModule } from './identity/identity.module';
 import { InventoryModule } from './inventory/inventory.module';
+import { JobsModule } from './jobs/jobs.module';
 import { MediaModule } from './media/media.module';
+import { NotificationsModule } from './notifications/notifications.module';
 import { OffersModule } from './offers/offers.module';
+import { OperationsModule } from './operations/operations.module';
 import { OrdersModule } from './orders/orders.module';
+import { OutboxModule } from './outbox/outbox.module';
 import { PaymentsModule } from './payments/payments.module';
+import { QueueModule } from './queue/queue.module';
 import { RefundsModule } from './refunds/refunds.module';
 import { ReturnsModule } from './returns/returns.module';
 import { ShopsModule } from './shops/shops.module';
@@ -37,6 +42,10 @@ import { VendorsModule } from './vendors/vendors.module';
     AppConfigModule,
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
     DatabaseModule,
+    QueueModule,
+    OutboxModule,
+    JobsModule,
+    NotificationsModule,
     HealthModule,
     IdentityModule,
     EmailModule,
@@ -60,6 +69,7 @@ import { VendorsModule } from './vendors/vendors.module';
     DisputesModule,
     FinancialLedgerModule,
     AuditModule,
+    OperationsModule,
   ],
   providers: [
     {
