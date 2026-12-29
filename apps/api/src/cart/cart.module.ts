@@ -5,12 +5,13 @@ import { DatabaseModule } from '../database/database.module';
 import { MediaModule } from '../media/media.module';
 import { CartController } from './cart.controller';
 import { CartRepository } from './cart.repository';
+import { CartValidationService } from './cart-validation.service';
 import { CartService } from './cart.service';
 
 @Module({
   imports: [DatabaseModule, AuthModule, AuthorizationModule, MediaModule],
   controllers: [CartController],
-  providers: [CartRepository, CartService],
-  exports: [CartService],
+  providers: [CartRepository, CartValidationService, CartService],
+  exports: [CartService, CartValidationService],
 })
 export class CartModule {}

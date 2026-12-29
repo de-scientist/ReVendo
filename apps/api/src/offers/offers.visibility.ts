@@ -32,6 +32,68 @@ export const ACTIVE_PUBLIC_OFFER_WHERE: Prisma.ProductOfferWhereInput = {
   },
 };
 
+export interface OfferEligibilitySubject {
+  status: ProductOfferStatus;
+  stockQuantity: number;
+  product: {
+    status: ProductStatus;
+    brand: { status: BrandStatus };
+    category: { status: CategoryStatus };
+  };
+  shop: { status: ShopStatus };
+  sellerProfile: {
+    status: SellerStatus;
+    user: { status: UserStatus };
+  };
+}
+
+export type OfferIneligibilityReason =
+  | 'OFFER_INACTIVE'
+  | 'PRODUCT_INACTIVE'
+  | 'BRAND_INACTIVE'
+  | 'CATEGORY_INACTIVE'
+  | 'SHOP_UNAVAILABLE'
+  | 'VENDOR_UNAVAILABLE'
+  | 'VENDOR_ACCOUNT_INACTIVE';
+
+/**
+ * Evaluates the full 7-link public visibility chain for a loaded ProductOffer graph,
+ * matching ACTIVE_PUBLIC_OFFER_WHERE without duplicating its business rules.
+ */
+export function evaluateOfferEligibility(offer: OfferEligibilitySubject): {
+  isEligible: boolean;
+  reasons: OfferIneligibilityReason[];
+} {
+  const reasons: OfferIneligibilityReason[] = [];
+
+  if (offer.status !== ProductOfferStatus.ACTIVE) {
+    reasons.push('OFFER_INACTIVE');
+  }
+  if (offer.product.status !== ProductStatus.ACTIVE) {
+    reasons.push('PRODUCT_INACTIVE');
+  }
+  if (offer.product.brand.status !== BrandStatus.ACTIVE) {
+    reasons.push('BRAND_INACTIVE');
+  }
+  if (offer.product.category.status !== CategoryStatus.ACTIVE) {
+    reasons.push('CATEGORY_INACTIVE');
+  }
+  if (offer.shop.status !== ShopStatus.ACTIVE) {
+    reasons.push('SHOP_UNAVAILABLE');
+  }
+  if (offer.sellerProfile.status !== SellerStatus.APPROVED) {
+    reasons.push('VENDOR_UNAVAILABLE');
+  }
+  if (offer.sellerProfile.user.status !== UserStatus.ACTIVE) {
+    reasons.push('VENDOR_ACCOUNT_INACTIVE');
+  }
+
+  return {
+    isEligible: reasons.length === 0,
+    reasons,
+  };
+}
+
 export const PUBLIC_OFFER_FOR_PRODUCT_SELECT = {
   id: true,
   vendorSku: true,

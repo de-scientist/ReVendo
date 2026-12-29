@@ -110,6 +110,11 @@ export type CartItemWithOfferRecord = Prisma.CartItemGetPayload<{
 }>;
 
 export const CART_WITH_ITEMS_INCLUDE = {
+  user: {
+    select: {
+      status: true,
+    },
+  },
   items: {
     orderBy: { createdAt: 'asc' as const },
     include: CART_ITEM_WITH_OFFER_INCLUDE,
@@ -185,6 +190,10 @@ export class CartRepository {
 
   async lockCartRow(cartId: string, tx: Prisma.TransactionClient): Promise<void> {
     await tx.$queryRaw`SELECT id FROM "Cart" WHERE id = ${cartId} FOR UPDATE`;
+  }
+
+  async lockOfferForShare(productOfferId: string, tx: Prisma.TransactionClient): Promise<void> {
+    await tx.$queryRaw`SELECT id FROM "ProductOffer" WHERE id = ${productOfferId} FOR SHARE`;
   }
 
   findEligibleOffer(productOfferId: string, db: DbClient = this.prisma) {
