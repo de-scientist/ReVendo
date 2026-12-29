@@ -13,6 +13,7 @@ const ADMIN_NAV: PortalNavItem[] = [
   { href: '/admin/offers', label: 'Offer Moderation' },
   { href: '/admin/media', label: 'Media Moderation' },
   { href: '/admin/payments', label: 'Payments & Reconciliation' },
+  { href: '/admin/finance', label: 'Finance & Settlements' },
   { href: '/admin/fulfillments', label: 'Fulfillment Oversight' },
   { href: '/admin/returns', label: 'Returns, Refunds & Disputes' },
   { href: '/admin/audit', label: 'Audit Log' },
