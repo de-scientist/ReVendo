@@ -16,6 +16,7 @@ export const CHECKOUT_QUOTE_DISCLAIMER =
 
 export const CheckoutQuoteStatusSchema = z.enum([
   'READY',
+  'CONVERTED',
   'INVALIDATED',
   'EXPIRED',
   'CANCELLED',
