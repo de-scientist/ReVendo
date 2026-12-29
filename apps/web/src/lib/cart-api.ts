@@ -1,6 +1,10 @@
 'use client';
 
-import type { CartResponse } from '@revendo/contracts';
+import type {
+  AcknowledgeCartItemPriceResponse,
+  CartResponse,
+  CartValidationResponse,
+} from '@revendo/contracts';
 import { browserApi } from './browser-api';
 
 export const CART_UPDATED_EVENT = 'revendo:cart-updated';
@@ -28,6 +32,15 @@ export async function fetchCartClient(): Promise<CartResponse> {
   return cart;
 }
 
+export async function validateCartClient(): Promise<CartValidationResponse> {
+  const cart = await browserApi<CartValidationResponse>('/cart/validate', {
+    method: 'POST',
+    body: {},
+  });
+  notifyCartUpdated(cart);
+  return cart;
+}
+
 export async function addToCartClient(
   productOfferId: string,
   quantity = 1,
@@ -48,6 +61,21 @@ export async function updateCartItemClient(
     method: 'PATCH',
     body: { quantity },
   });
+  notifyCartUpdated(cart);
+  return cart;
+}
+
+export async function acknowledgeCartItemPriceClient(
+  itemId: string,
+  expectedUnitPriceMinor?: string,
+): Promise<AcknowledgeCartItemPriceResponse> {
+  const cart = await browserApi<AcknowledgeCartItemPriceResponse>(
+    `/cart/items/${encodeURIComponent(itemId)}/acknowledge-price`,
+    {
+      method: 'POST',
+      body: expectedUnitPriceMinor ? { expectedUnitPriceMinor } : {},
+    },
+  );
   notifyCartUpdated(cart);
   return cart;
 }

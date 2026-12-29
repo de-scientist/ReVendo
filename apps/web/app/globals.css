@@ -1925,3 +1925,39 @@ a:focus-visible {
     text-align: left;
   }
 }
+
+.cart-toolbar-actions,
+.cart-item-action-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.cart-availability-badge.warning {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.cart-item-prev-price {
+  margin: 2px 0 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.cart-item-issues-list {
+  margin: 0 0 8px;
+  padding-left: 18px;
+}
+
+.cart-item-issues-list .cart-item-warning {
+  margin-bottom: 4px;
+}
+
+.cart-item-excluded-note {
+  margin: 0 0 10px;
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-style: italic;
+}
