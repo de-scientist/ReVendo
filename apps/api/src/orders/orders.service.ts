@@ -6,6 +6,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
   CartStatus,
@@ -29,6 +30,7 @@ import { APP_ENV } from '../config/app-config.module';
 import type { AppEnv } from '../config/env';
 import { PrismaService } from '../database/prisma.service';
 import { InventoryService } from '../inventory/inventory.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { evaluateOfferEligibility } from '../offers/offers.visibility';
 import {
   toBuyerVendorOrderResponse,
@@ -57,6 +59,7 @@ export class OrdersService {
     private readonly inventoryService: InventoryService,
     private readonly expirationService: ReservationExpirationService,
     @Inject(APP_ENV) private readonly env: AppEnv,
+    @Optional() private readonly notificationsService?: NotificationsService,
   ) {}
 
   async convertQuoteToOrder(
@@ -507,6 +510,47 @@ export class OrdersService {
               shopId: group.shopId,
               merchandiseSubtotalMinor: group.merchandiseSubtotalMinor.toString(),
             },
+          },
+        });
+
+        if (this.notificationsService) {
+          const seller = await tx.sellerProfile.findUnique({
+            where: { id: vendorOrder.sellerProfileId },
+            select: { userId: true },
+          });
+          if (seller) {
+            await this.notificationsService.enqueueNotificationInTx(tx, {
+              recipientUserId: seller.userId,
+              recipientRole: 'VENDOR',
+              type: 'VENDOR_NEW_ORDER',
+              title: `New order ${vendorOrderNumber}`,
+              body: `A new order (${vendorOrderNumber}) for ${group.shopName} has been placed and is awaiting payment.`,
+              entityType: 'VendorOrder',
+              entityId: vendorOrder.id,
+              dedupeKey: `vendor-new-order:${vendorOrder.id}`,
+              metadata: {
+                vendorOrderId: vendorOrder.id,
+                vendorOrderNumber,
+                checkoutGroupId: checkoutGroup.id,
+              },
+            });
+          }
+        }
+      }
+
+      if (this.notificationsService) {
+        await this.notificationsService.enqueueNotificationInTx(tx, {
+          recipientUserId: buyerUserId,
+          recipientRole: 'BUYER',
+          type: 'ORDER_CREATED',
+          title: `Order ${orderNumber} created`,
+          body: `Your order ${orderNumber} has been created and is awaiting payment confirmation.`,
+          entityType: 'CheckoutGroup',
+          entityId: checkoutGroup.id,
+          dedupeKey: `order-created:${checkoutGroup.id}:buyer`,
+          metadata: {
+            checkoutGroupId: checkoutGroup.id,
+            orderNumber,
           },
         });
       }

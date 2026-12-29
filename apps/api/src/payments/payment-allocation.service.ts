@@ -11,6 +11,7 @@ import {
   VendorOrderStatus,
 } from '@prisma/client';
 import { FinancialPostingService } from '../finance/financial-posting.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 export interface AllocationOutcome {
   allocated: boolean;
@@ -23,6 +24,7 @@ export interface AllocationOutcome {
 export class PaymentAllocationService {
   constructor(
     @Optional() private readonly financialPosting?: FinancialPostingService,
+    @Optional() private readonly notificationsService?: NotificationsService,
   ) {}
   /**
    * Atomically allocate verified payment funds across all VendorOrders in a CheckoutGroup,
@@ -86,6 +88,7 @@ export class PaymentAllocationService {
       Array<{
         id: string;
         orderNumber: string;
+        buyerUserId: string;
         status: string;
         paymentStatus: string;
         currency: string;
@@ -93,7 +96,7 @@ export class PaymentAllocationService {
         reservationExpiresAt: Date;
       }>
     >`
-      SELECT "id", "orderNumber", "status"::text AS "status", "paymentStatus", "currency", "merchandiseSubtotalMinor", "reservationExpiresAt"
+      SELECT "id", "orderNumber", "buyerUserId", "status"::text AS "status", "paymentStatus", "currency", "merchandiseSubtotalMinor", "reservationExpiresAt"
       FROM "CheckoutGroup"
       WHERE "id" = ${intent.checkoutGroupId}
       FOR UPDATE
@@ -109,12 +112,13 @@ export class PaymentAllocationService {
       Array<{
         id: string;
         vendorOrderNumber: string;
+        sellerProfileId: string;
         status: string;
         currency: string;
         merchandiseSubtotalMinor: bigint;
       }>
     >`
-      SELECT "id", "vendorOrderNumber", "status"::text AS "status", "currency", "merchandiseSubtotalMinor"
+      SELECT "id", "vendorOrderNumber", "sellerProfileId", "status"::text AS "status", "currency", "merchandiseSubtotalMinor"
       FROM "VendorOrder"
       WHERE "checkoutGroupId" = ${group.id}
       ORDER BY "id" ASC
@@ -385,6 +389,48 @@ export class PaymentAllocationService {
         },
       },
     });
+
+    if (this.notificationsService) {
+      await this.notificationsService.enqueueNotificationInTx(tx, {
+        recipientUserId: group.buyerUserId,
+        recipientRole: 'BUYER',
+        type: 'PAYMENT_CONFIRMED',
+        title: `Payment confirmed for order ${group.orderNumber}`,
+        body: `Your payment for order ${group.orderNumber} has been verified and allocated.`,
+        entityType: 'CheckoutGroup',
+        entityId: group.id,
+        dedupeKey: `payment-confirmed:${intent.id}:buyer`,
+        metadata: {
+          checkoutGroupId: group.id,
+          orderNumber: group.orderNumber,
+          paymentIntentId: intent.id,
+        },
+      });
+
+      for (const vo of vendorOrders) {
+        const seller = await tx.sellerProfile.findUnique({
+          where: { id: vo.sellerProfileId },
+          select: { userId: true },
+        });
+        if (seller) {
+          await this.notificationsService.enqueueNotificationInTx(tx, {
+            recipientUserId: seller.userId,
+            recipientRole: 'VENDOR',
+            type: 'VENDOR_PAYMENT_CONFIRMED',
+            title: `Payment confirmed for ${vo.vendorOrderNumber}`,
+            body: `Payment has been confirmed for order ${vo.vendorOrderNumber}. You may now proceed with fulfillment.`,
+            entityType: 'VendorOrder',
+            entityId: vo.id,
+            dedupeKey: `vendor-payment-confirmed:${vo.id}`,
+            metadata: {
+              vendorOrderId: vo.id,
+              vendorOrderNumber: vo.vendorOrderNumber,
+              checkoutGroupId: group.id,
+            },
+          });
+        }
+      }
+    }
 
     if (this.financialPosting) {
       await this.financialPosting.recordVerifiedPaymentCapture(tx, {
