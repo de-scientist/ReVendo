@@ -18,6 +18,7 @@ import { InventoryModule } from './inventory/inventory.module';
 import { MediaModule } from './media/media.module';
 import { OffersModule } from './offers/offers.module';
 import { OrdersModule } from './orders/orders.module';
+import { PaymentsModule } from './payments/payments.module';
 import { ShopsModule } from './shops/shops.module';
 import { VendorsModule } from './vendors/vendors.module';
 
@@ -47,6 +48,7 @@ import { VendorsModule } from './vendors/vendors.module';
     CheckoutModule,
     InventoryModule,
     OrdersModule,
+    PaymentsModule,
     AuditModule,
   ],
   providers: [

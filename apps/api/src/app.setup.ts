@@ -17,6 +17,8 @@ export function configureHttpApp(app: INestApplication, env: AppEnv): void {
       limit: env.MEDIA_MAX_FILE_SIZE_BYTES,
     }),
   );
+  app.use('/api/v1/payments/webhooks/mpesa', express.json({ limit: '64kb' }));
+  app.use(express.json({ limit: '256kb' }));
   app.use(helmet());
   app.enableCors({
     origin: resolveCorsOrigins(env),
