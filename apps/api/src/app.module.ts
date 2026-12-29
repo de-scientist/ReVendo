@@ -14,8 +14,10 @@ import { DatabaseModule } from './database/database.module';
 import { EmailModule } from './email/email.module';
 import { HealthModule } from './health/health.module';
 import { IdentityModule } from './identity/identity.module';
+import { InventoryModule } from './inventory/inventory.module';
 import { MediaModule } from './media/media.module';
 import { OffersModule } from './offers/offers.module';
+import { OrdersModule } from './orders/orders.module';
 import { ShopsModule } from './shops/shops.module';
 import { VendorsModule } from './vendors/vendors.module';
 
@@ -43,6 +45,8 @@ import { VendorsModule } from './vendors/vendors.module';
     CartModule,
     CommissionModule,
     CheckoutModule,
+    InventoryModule,
+    OrdersModule,
     AuditModule,
   ],
   providers: [
