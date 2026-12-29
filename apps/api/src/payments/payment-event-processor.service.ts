@@ -296,6 +296,19 @@ export class PaymentEventProcessorService {
               processedAt: now,
             },
           });
+          await tx.auditLog.create({
+            data: {
+              actorId: options?.actorUserId ?? null,
+              action: 'PAYMENT_REVERSAL_RECORDED',
+              entityType: 'PaymentIntent',
+              entityId: intent.id,
+              after: {
+                checkoutGroupId: intent.checkoutGroupId,
+                providerTransactionRef: event.providerTransactionRef ?? null,
+                inventoryReleased: false,
+              },
+            },
+          });
           return {
             paymentEventId: persistedEventId,
             duplicate: false,

@@ -687,8 +687,25 @@ export class OrdersService {
         throw new NotFoundException('Checkout group not found');
       }
 
-      if (lockedGroup.paymentStatus !== 'UNPAID') {
+      if (
+        lockedGroup.paymentStatus !== 'UNPAID' ||
+        lockedGroup.status === CheckoutGroupStatus.PAID
+      ) {
         throw new ConflictException('Paid orders cannot be cancelled via unpaid cancellation.');
+      }
+
+      const committedOrConsumedCount = await tx.inventoryReservation.count({
+        where: {
+          vendorOrderId: lockedVo.id,
+          status: {
+            in: [InventoryReservationStatus.COMMITTED, InventoryReservationStatus.CONSUMED],
+          },
+        },
+      });
+      if (committedOrConsumedCount > 0) {
+        throw new ConflictException(
+          'Committed or consumed reservations cannot be released via unpaid cancellation.',
+        );
       }
 
       // Idempotent retry: already cancelled -> return without double-releasing stock
@@ -791,8 +808,25 @@ export class OrdersService {
         throw new NotFoundException('Checkout group not found');
       }
 
-      if (lockedGroup.paymentStatus !== 'UNPAID') {
+      if (
+        lockedGroup.paymentStatus !== 'UNPAID' ||
+        lockedGroup.status === CheckoutGroupStatus.PAID
+      ) {
         throw new ConflictException('Paid orders cannot be cancelled via unpaid cancellation.');
+      }
+
+      const committedOrConsumedCount = await tx.inventoryReservation.count({
+        where: {
+          checkoutGroupId: lockedGroup.id,
+          status: {
+            in: [InventoryReservationStatus.COMMITTED, InventoryReservationStatus.CONSUMED],
+          },
+        },
+      });
+      if (committedOrConsumedCount > 0) {
+        throw new ConflictException(
+          'Committed or consumed reservations cannot be released via unpaid cancellation.',
+        );
       }
 
       if (lockedGroup.status === CheckoutGroupStatus.CANCELLED) {

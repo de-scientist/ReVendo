@@ -38,30 +38,77 @@ export class ReservationExpirationService {
     const limit = Math.min(Math.max(options?.limit ?? 200, 1), 1000);
 
     return this.prisma.$transaction(async (tx) => {
-      const dueRows = options?.checkoutGroupId
-        ? await tx.$queryRaw<
-            Array<{ id: string; vendorOrderId: string; checkoutGroupId: string }>
-          >`
-            SELECT "id", "vendorOrderId", "checkoutGroupId"
-            FROM "InventoryReservation"
-            WHERE "status" = 'ACTIVE'
-              AND "expiresAt" <= ${now}
-              AND "checkoutGroupId" = ${options.checkoutGroupId}
-            ORDER BY "id" ASC
-            LIMIT ${limit}
-            FOR UPDATE SKIP LOCKED
+      // Lock CheckoutGroup rows FIRST in canonical lock order (CheckoutGroup -> VendorOrder -> InventoryReservation -> ProductOffer)
+      // using SKIP LOCKED so concurrent payment allocation on the same CheckoutGroup never deadlocks.
+      const candidateGroups = options?.checkoutGroupId
+        ? await tx.$queryRaw<Array<{ id: string }>>`
+            SELECT cg."id"
+            FROM "CheckoutGroup" cg
+            WHERE cg."id" = ${options.checkoutGroupId}
+              AND cg."paymentStatus" <> 'PAID'
+              AND cg."status" <> 'PAID'
+              AND EXISTS (
+                SELECT 1
+                FROM "InventoryReservation" r
+                WHERE r."checkoutGroupId" = cg."id"
+                  AND r."status" = 'ACTIVE'
+                  AND r."expiresAt" <= ${now}
+              )
+            ORDER BY cg."id" ASC
+            FOR UPDATE OF cg SKIP LOCKED
           `
-        : await tx.$queryRaw<
-            Array<{ id: string; vendorOrderId: string; checkoutGroupId: string }>
-          >`
-            SELECT "id", "vendorOrderId", "checkoutGroupId"
-            FROM "InventoryReservation"
-            WHERE "status" = 'ACTIVE'
-              AND "expiresAt" <= ${now}
-            ORDER BY "id" ASC
+        : await tx.$queryRaw<Array<{ id: string }>>`
+            SELECT cg."id"
+            FROM "CheckoutGroup" cg
+            WHERE cg."paymentStatus" <> 'PAID'
+              AND cg."status" <> 'PAID'
+              AND EXISTS (
+                SELECT 1
+                FROM "InventoryReservation" r
+                WHERE r."checkoutGroupId" = cg."id"
+                  AND r."status" = 'ACTIVE'
+                  AND r."expiresAt" <= ${now}
+              )
+            ORDER BY cg."id" ASC
             LIMIT ${limit}
-            FOR UPDATE SKIP LOCKED
+            FOR UPDATE OF cg SKIP LOCKED
           `;
+
+      if (candidateGroups.length === 0) {
+        return {
+          expiredReservationCount: 0,
+          expiredVendorOrderCount: 0,
+          expiredCheckoutGroupCount: 0,
+          releasedOfferQuantities: [],
+          backgroundSchedulerOperational: false,
+          schedulerNotice:
+            'Redis/BullMQ is not configured in this environment; expiration runs via explicit processor invocation and lazy enforcement.',
+        };
+      }
+
+      const lockedGroupIds = candidateGroups.map((g) => g.id);
+
+      // Lock VendorOrders in ascending order before InventoryReservations
+      await tx.$queryRaw`
+        SELECT "id"
+        FROM "VendorOrder"
+        WHERE "checkoutGroupId" = ANY(${lockedGroupIds})
+        ORDER BY "id" ASC
+        FOR UPDATE
+      `;
+
+      const dueRows = await tx.$queryRaw<
+        Array<{ id: string; vendorOrderId: string; checkoutGroupId: string }>
+      >`
+        SELECT r."id", r."vendorOrderId", r."checkoutGroupId"
+        FROM "InventoryReservation" r
+        WHERE r."checkoutGroupId" = ANY(${lockedGroupIds})
+          AND r."status" = 'ACTIVE'
+          AND r."expiresAt" <= ${now}
+        ORDER BY r."id" ASC
+        LIMIT ${limit}
+        FOR UPDATE OF r
+      `;
 
       if (dueRows.length === 0) {
         return {
@@ -112,18 +159,27 @@ export class ReservationExpirationService {
           FOR UPDATE
         `;
         const vo = voRows[0];
-        if (!vo || vo.status !== VendorOrderStatus.AWAITING_PAYMENT) {
+        if (
+          !vo ||
+          (vo.status !== VendorOrderStatus.AWAITING_PAYMENT &&
+            vo.status !== VendorOrderStatus.PAYMENT_PENDING)
+        ) {
           continue;
         }
 
-        const remainingActive = await tx.inventoryReservation.count({
+        const remainingProtected = await tx.inventoryReservation.count({
           where: {
             vendorOrderId,
-            status: InventoryReservationStatus.ACTIVE,
+            status: {
+              in: [
+                InventoryReservationStatus.ACTIVE,
+                InventoryReservationStatus.COMMITTED,
+              ],
+            },
           },
         });
 
-        if (remainingActive === 0) {
+        if (remainingProtected === 0) {
           await tx.vendorOrder.update({
             where: { id: vendorOrderId },
             data: {
@@ -135,7 +191,7 @@ export class ReservationExpirationService {
           await tx.orderStatusHistory.create({
             data: {
               vendorOrderId,
-              previousStatus: VendorOrderStatus.AWAITING_PAYMENT,
+              previousStatus: vo.status,
               newStatus: VendorOrderStatus.EXPIRED,
               actorType: 'SYSTEM',
               reason: 'RESERVATION_TTL_EXPIRED',
@@ -148,7 +204,7 @@ export class ReservationExpirationService {
               action: 'VENDOR_ORDER_EXPIRED',
               entityType: 'VendorOrder',
               entityId: vendorOrderId,
-              before: { status: VendorOrderStatus.AWAITING_PAYMENT },
+              before: { status: vo.status },
               after: { status: VendorOrderStatus.EXPIRED, expiredAt: now.toISOString() },
             },
           });
@@ -161,14 +217,21 @@ export class ReservationExpirationService {
       let expiredCheckoutGroupCount = 0;
 
       for (const checkoutGroupId of affectedGroupIds) {
-        const cgRows = await tx.$queryRaw<Array<{ id: string; status: CheckoutGroupStatus }>>`
-          SELECT "id", "status"
+        const cgRows = await tx.$queryRaw<
+          Array<{ id: string; status: CheckoutGroupStatus; paymentStatus: string }>
+        >`
+          SELECT "id", "status", "paymentStatus"
           FROM "CheckoutGroup"
           WHERE "id" = ${checkoutGroupId}
           FOR UPDATE
         `;
         const cg = cgRows[0];
-        if (!cg || cg.status !== CheckoutGroupStatus.AWAITING_PAYMENT) {
+        if (
+          !cg ||
+          cg.paymentStatus === 'PAID' ||
+          (cg.status !== CheckoutGroupStatus.AWAITING_PAYMENT &&
+            cg.status !== CheckoutGroupStatus.PAYMENT_PENDING)
+        ) {
           continue;
         }
 
@@ -193,7 +256,7 @@ export class ReservationExpirationService {
           await tx.checkoutGroupStatusHistory.create({
             data: {
               checkoutGroupId,
-              previousStatus: CheckoutGroupStatus.AWAITING_PAYMENT,
+              previousStatus: cg.status,
               newStatus: CheckoutGroupStatus.EXPIRED,
               actorType: 'SYSTEM',
               reason: 'RESERVATION_TTL_EXPIRED',

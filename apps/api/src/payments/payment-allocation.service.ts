@@ -22,7 +22,10 @@ export interface AllocationOutcome {
 export class PaymentAllocationService {
   /**
    * Atomically allocate verified payment funds across all VendorOrders in a CheckoutGroup,
-   * transition orders to PAID, consume ACTIVE InventoryReservations, and decrement physical stock.
+   * transition orders to PAID, and commit ACTIVE InventoryReservations to COMMITTED.
+   *
+   * Payment confirmation does NOT decrement physical stockQuantity or reservedQuantity;
+   * physical stock consumption is deferred to an explicit fulfillment operation.
    *
    * Must be called inside an active Prisma transaction (`tx`).
    */
@@ -118,9 +121,17 @@ export class PaymentAllocationService {
       throw new Error(`CheckoutGroup ${group.id} has no VendorOrders`);
     }
 
-    // 4. Reconcile VendorOrder sum against PaymentIntent & verified amount
+    // 4. Reconcile VendorOrder sum & currency against PaymentIntent & verified amount
     const orderTotal = vendorOrders.reduce((acc, vo) => acc + vo.merchandiseSubtotalMinor, 0n);
-    if (orderTotal !== intent.amountMinor || params.verifiedAmountMinor !== intent.amountMinor) {
+    const currencyMatches =
+      group.currency === intent.currency &&
+      params.verifiedCurrency === intent.currency &&
+      vendorOrders.every((vo) => vo.currency === intent.currency);
+    if (
+      !currencyMatches ||
+      orderTotal !== intent.amountMinor ||
+      params.verifiedAmountMinor !== intent.amountMinor
+    ) {
       await tx.paymentIntent.update({
         where: { id: intent.id },
         data: { status: PaymentIntentStatus.REQUIRES_RECONCILIATION },
@@ -161,19 +172,37 @@ export class PaymentAllocationService {
       };
     }
 
-    // 5. Verify reservation & order eligibility (Domain J 14.1: Late payment after expiry)
-    const reservations = await tx.inventoryReservation.findMany({
-      where: { checkoutGroupId: group.id },
-      orderBy: { productOfferId: 'asc' },
-    });
+    // 5. Lock and verify reservation & order eligibility (Domain J 14.1: Late payment after expiry)
+    const reservations = await tx.$queryRaw<
+      Array<{
+        id: string;
+        productOfferId: string;
+        quantity: number;
+        status: string;
+        expiresAt: Date;
+      }>
+    >`
+      SELECT "id", "productOfferId", "quantity", "status"::text AS "status", "expiresAt"
+      FROM "InventoryReservation"
+      WHERE "checkoutGroupId" = ${group.id}
+      ORDER BY "id" ASC
+      FOR UPDATE
+    `;
 
     const isOrderPayable =
-      group.status === CheckoutGroupStatus.AWAITING_PAYMENT ||
-      group.status === CheckoutGroupStatus.PAYMENT_PENDING;
+      (group.status === CheckoutGroupStatus.AWAITING_PAYMENT ||
+        group.status === CheckoutGroupStatus.PAYMENT_PENDING) &&
+      vendorOrders.every(
+        (vo) =>
+          vo.status === VendorOrderStatus.AWAITING_PAYMENT ||
+          vo.status === VendorOrderStatus.PAYMENT_PENDING,
+      );
     const isReservationValid =
       group.reservationExpiresAt > now &&
       reservations.length > 0 &&
-      reservations.every((r) => r.status === InventoryReservationStatus.ACTIVE && r.expiresAt > now);
+      reservations.every(
+        (r) => r.status === InventoryReservationStatus.ACTIVE && r.expiresAt > now,
+      );
 
     if (!isOrderPayable || !isReservationValid) {
       // Preserve provider evidence, mark reconciliation required, NEVER fulfill or recreate reservations.
@@ -282,25 +311,22 @@ export class PaymentAllocationService {
       });
     }
 
-    // 8. Consume InventoryReservations and decrement stockQuantity + reservedQuantity
+    // 8. Commit InventoryReservations (ACTIVE -> COMMITTED); preserve physical stockQuantity and reservedQuantity
     for (const res of reservations) {
-      await tx.inventoryReservation.update({
-        where: { id: res.id },
+      const updatedRes = await tx.inventoryReservation.updateMany({
+        where: {
+          id: res.id,
+          status: InventoryReservationStatus.ACTIVE,
+          expiresAt: { gt: now },
+        },
         data: {
-          status: InventoryReservationStatus.CONSUMED,
-          consumedAt: now,
+          status: InventoryReservationStatus.COMMITTED,
+          committedAt: now,
         },
       });
-
-      await tx.$executeRaw`
-        UPDATE "ProductOffer"
-        SET "stockQuantity" = "stockQuantity" - ${res.quantity},
-            "reservedQuantity" = "reservedQuantity" - ${res.quantity},
-            "updatedAt" = ${now}
-        WHERE "id" = ${res.productOfferId}
-          AND "stockQuantity" >= ${res.quantity}
-          AND "reservedQuantity" >= ${res.quantity}
-      `;
+      if (updatedRes.count !== 1) {
+        throw new Error(`Failed to commit InventoryReservation ${res.id}; concurrent state change.`);
+      }
     }
 
     // 9. Update PaymentAttempt, PaymentIntent, CheckoutGroup
