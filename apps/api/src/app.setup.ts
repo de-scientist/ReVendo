@@ -2,6 +2,7 @@ import { INestApplication, ValidationPipe } from '@nestjs/common';
 import express from 'express';
 import helmet from 'helmet';
 import { AllExceptionsFilter } from './common/filters/http-exception.filter';
+import { correlationMiddleware } from './common/logging/correlation.context';
 import { AppEnv, resolveCorsOrigins } from './config/env';
 
 /**
@@ -10,6 +11,7 @@ import { AppEnv, resolveCorsOrigins } from './config/env';
 export function configureHttpApp(app: INestApplication, env: AppEnv): void {
   app.setGlobalPrefix('api/v1');
   app.enableShutdownHooks();
+  app.use(correlationMiddleware);
   app.use(
     '/api/v1/media/uploads',
     express.raw({
@@ -24,7 +26,14 @@ export function configureHttpApp(app: INestApplication, env: AppEnv): void {
     origin: resolveCorsOrigins(env),
     credentials: true,
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'X-CSRF-Token', 'X-Upload-Token', 'Idempotency-Key'],
+    allowedHeaders: [
+      'Content-Type',
+      'X-CSRF-Token',
+      'X-Upload-Token',
+      'Idempotency-Key',
+      'X-Correlation-Id',
+      'X-Request-Id',
+    ],
   });
   app.useGlobalPipes(
     new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }),

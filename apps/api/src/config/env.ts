@@ -19,7 +19,36 @@ const EnvSchema = z
     WEB_ORIGIN: z.string().url().default('http://localhost:3000'),
     CORS_ORIGINS: z.string().optional(),
     DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
-    REDIS_URL: z.string().min(1).default('redis://localhost:6379'),
+    REDIS_URL: z.string().trim().optional(),
+    REDIS_HOST: z.string().trim().optional(),
+    REDIS_PORT: z.coerce.number().int().min(1).max(65535).default(6379),
+    REDIS_USERNAME: z.string().trim().optional(),
+    REDIS_PASSWORD: z.string().optional(),
+    REDIS_TLS_ENABLED: BoolString.default(false),
+    REDIS_CONNECT_TIMEOUT_MS: z.coerce.number().int().min(500).max(60000).default(5000),
+    REDIS_MAX_RETRIES: z.coerce.number().int().min(0).max(20).default(3),
+    REDIS_KEY_PREFIX: z.string().trim().min(1).max(64).default('revendo'),
+    REDIS_REQUIRED: BoolString.optional(),
+
+    // Phase 6.9: Background workers, outbox, reconciliation & SLA monitoring
+    WORKERS_ENABLED: BoolString.optional(),
+    WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(50).default(5),
+    QUEUE_JOB_TIMEOUT_MS: z.coerce.number().int().min(1000).max(300000).default(30000),
+    QUEUE_JOB_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(5),
+    QUEUE_JOB_BACKOFF_MS: z.coerce.number().int().min(100).max(60000).default(2000),
+    OUTBOX_POLL_INTERVAL_MS: z.coerce.number().int().min(500).max(60000).default(2000),
+    OUTBOX_BATCH_SIZE: z.coerce.number().int().min(1).max(200).default(25),
+    OUTBOX_LEASE_SECONDS: z.coerce.number().int().min(10).max(600).default(60),
+    OUTBOX_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(5),
+    RECONCILIATION_PAYMENT_INTERVAL_MS: z.coerce.number().int().min(10000).max(86400000).default(300000),
+    RECONCILIATION_REFUND_INTERVAL_MS: z.coerce.number().int().min(10000).max(86400000).default(300000),
+    RECONCILIATION_SETTLEMENT_INTERVAL_MS: z.coerce.number().int().min(10000).max(86400000).default(900000),
+    SLA_MONITOR_INTERVAL_MS: z.coerce.number().int().min(10000).max(86400000).default(300000),
+    // SLA thresholds are explicitly unset (undefined) by default until approved by owner.
+    SLA_FULFILLMENT_PREP_HOURS: z.coerce.number().int().min(1).max(720).optional(),
+    SLA_FULFILLMENT_DELIVERY_HOURS: z.coerce.number().int().min(1).max(720).optional(),
+    SLA_RETURN_INSPECTION_HOURS: z.coerce.number().int().min(1).max(720).optional(),
+    SLA_DISPUTE_RESPONSE_HOURS: z.coerce.number().int().min(1).max(720).optional(),
     SESSION_SECRET: z.string().min(32, 'SESSION_SECRET must be at least 32 characters'),
     COOKIE_SECURE: BoolString.optional(),
     COOKIE_SAME_SITE: z.enum(['lax', 'strict', 'none']).default('lax'),
@@ -111,6 +140,20 @@ const EnvSchema = z
         code: 'custom',
         message: 'DATABASE_URL must be a valid postgresql:// connection string',
         path: ['DATABASE_URL'],
+      });
+    }
+    if (env.REDIS_URL && !/^rediss?:\/\//i.test(env.REDIS_URL)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'REDIS_URL must use redis:// or rediss:// scheme',
+        path: ['REDIS_URL'],
+      });
+    }
+    if (env.NODE_ENV === 'production' && env.REDIS_REQUIRED === true && !env.REDIS_URL && !env.REDIS_HOST) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Production requires explicit REDIS_URL or REDIS_HOST configuration when REDIS_REQUIRED=true',
+        path: ['REDIS_URL'],
       });
     }
     const corsEntries = (env.CORS_ORIGINS ?? '')
@@ -232,6 +275,8 @@ export type AppEnv = z.infer<typeof EnvSchema>;
 const SECRET_KEYS = new Set([
   'SESSION_SECRET',
   'DATABASE_URL',
+  'REDIS_URL',
+  'REDIS_PASSWORD',
   'DARAJA_CONSUMER_SECRET',
   'DARAJA_PASSKEY',
   'MPESA_SANDBOX_CONSUMER_SECRET',
@@ -308,4 +353,77 @@ export function redactedEnv(env: Record<string, unknown>): Record<string, string
   return Object.fromEntries(
     Object.keys(env).map((k) => [k, SECRET_KEYS.has(k) ? '[redacted]' : String(env[k] ?? '')]),
   );
+}
+
+export interface ResolvedRedisConfig {
+  configured: boolean;
+  url?: string;
+  host?: string;
+  port: number;
+  username?: string;
+  password?: string;
+  tlsEnabled: boolean;
+  connectTimeoutMs: number;
+  maxRetries: number;
+  keyPrefix: string;
+}
+
+/**
+ * Resolve Redis connection options from validated env.
+ * In production, never silently falls back to localhost.
+ */
+export function resolveRedisConfig(env: AppEnv): ResolvedRedisConfig {
+  const hasExplicitUrl = Boolean(env.REDIS_URL);
+  const hasExplicitHost = Boolean(env.REDIS_HOST);
+
+  if (!hasExplicitUrl && !hasExplicitHost) {
+    if (env.NODE_ENV === 'production') {
+      return {
+        configured: false,
+        port: env.REDIS_PORT,
+        tlsEnabled: env.REDIS_TLS_ENABLED,
+        connectTimeoutMs: env.REDIS_CONNECT_TIMEOUT_MS,
+        maxRetries: env.REDIS_MAX_RETRIES,
+        keyPrefix: env.REDIS_KEY_PREFIX,
+      };
+    }
+    return {
+      configured: true,
+      host: 'localhost',
+      port: env.REDIS_PORT,
+      username: env.REDIS_USERNAME,
+      password: env.REDIS_PASSWORD,
+      tlsEnabled: env.REDIS_TLS_ENABLED,
+      connectTimeoutMs: env.REDIS_CONNECT_TIMEOUT_MS,
+      maxRetries: env.REDIS_MAX_RETRIES,
+      keyPrefix: env.REDIS_KEY_PREFIX,
+    };
+  }
+
+  return {
+    configured: true,
+    url: env.REDIS_URL,
+    host: env.REDIS_HOST,
+    port: env.REDIS_PORT,
+    username: env.REDIS_USERNAME,
+    password: env.REDIS_PASSWORD,
+    tlsEnabled: env.REDIS_TLS_ENABLED,
+    connectTimeoutMs: env.REDIS_CONNECT_TIMEOUT_MS,
+    maxRetries: env.REDIS_MAX_RETRIES,
+    keyPrefix: env.REDIS_KEY_PREFIX,
+  };
+}
+
+export function resolveRedisRequired(env: AppEnv): boolean {
+  if (env.REDIS_REQUIRED !== undefined) {
+    return env.REDIS_REQUIRED;
+  }
+  return env.NODE_ENV === 'production';
+}
+
+export function resolveWorkersEnabled(env: AppEnv): boolean {
+  if (env.WORKERS_ENABLED !== undefined) {
+    return env.WORKERS_ENABLED;
+  }
+  return env.NODE_ENV === 'production';
 }

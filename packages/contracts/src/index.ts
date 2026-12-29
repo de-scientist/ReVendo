@@ -91,17 +91,19 @@ export const HealthResponseSchema = z.object({
 });
 export type HealthResponse = z.infer<typeof HealthResponseSchema>;
 
-export const ReadinessCheckStatusSchema = z.enum(['ok', 'error']);
+export const ReadinessCheckStatusSchema = z.enum(['ok', 'error', 'unconfigured']);
 export type ReadinessCheckStatus = z.infer<typeof ReadinessCheckStatusSchema>;
 
 export const ReadinessResponseSchema = z.object({
-  status: ReadinessCheckStatusSchema,
+  status: z.enum(['ok', 'error']),
   service: z.literal('revendo-api'),
   version: z.string().min(1),
   timestamp: z.string().datetime({ offset: true }),
   checks: z.object({
     application: z.literal('ok'),
-    database: ReadinessCheckStatusSchema,
+    database: z.enum(['ok', 'error']),
+    redis: ReadinessCheckStatusSchema.optional(),
+    queues: ReadinessCheckStatusSchema.optional(),
   }),
 });
 export type ReadinessResponse = z.infer<typeof ReadinessResponseSchema>;
@@ -776,3 +778,4 @@ export * from './returns';
 export * from './refunds';
 export * from './disputes';
 export * from './finance';
+export * from './operations';

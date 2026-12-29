@@ -1,6 +1,10 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import type { HealthResponse, ReadinessResponse } from '@revendo/contracts';
+import { APP_ENV } from '../config/app-config.module';
+import { type AppEnv, resolveRedisRequired } from '../config/env';
 import { PrismaService, sanitizeDatabaseError } from '../database/prisma.service';
+import { QueueService } from '../queue/queue.service';
+import { RedisService } from '../queue/redis.service';
 
 const VERSION = '0.1.0';
 
@@ -13,7 +17,12 @@ export interface ReadinessCheckResult {
 export class HealthService {
   private readonly logger = new Logger(HealthService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly redisService?: RedisService,
+    @Optional() private readonly queueService?: QueueService,
+    @Optional() @Inject(APP_ENV) private readonly env?: AppEnv,
+  ) {}
 
   getLiveness(): HealthResponse {
     return {
@@ -26,38 +35,57 @@ export class HealthService {
 
   async getReadiness(): Promise<ReadinessCheckResult> {
     const timestamp = new Date().toISOString();
+    let databaseOk = false;
 
     try {
       await this.prisma.$queryRaw`SELECT 1`;
-      return {
-        ready: true,
-        body: {
-          status: 'ok',
-          service: 'revendo-api',
-          version: VERSION,
-          timestamp,
-          checks: {
-            application: 'ok',
-            database: 'ok',
-          },
-        },
-      };
+      databaseOk = true;
     } catch (error) {
       const safeMessage = sanitizeDatabaseError(error);
       this.logger.warn(`Database readiness check failed: ${safeMessage}`);
+    }
+
+    if (!this.redisService) {
       return {
-        ready: false,
+        ready: databaseOk,
         body: {
-          status: 'error',
+          status: databaseOk ? 'ok' : 'error',
           service: 'revendo-api',
           version: VERSION,
           timestamp,
           checks: {
             application: 'ok',
-            database: 'error',
+            database: databaseOk ? 'ok' : 'error',
           },
         },
       };
     }
+
+    const redisPing = await this.redisService.ping();
+    const redisRequired = this.env ? resolveRedisRequired(this.env) : false;
+    const queuesStatus =
+      redisPing.status === 'ok' && this.queueService?.isInitialized()
+        ? 'ok'
+        : redisPing.status === 'unconfigured'
+          ? 'unconfigured'
+          : 'error';
+
+    const ready = databaseOk && (!redisRequired || redisPing.status === 'ok');
+
+    return {
+      ready,
+      body: {
+        status: ready ? 'ok' : 'error',
+        service: 'revendo-api',
+        version: VERSION,
+        timestamp,
+        checks: {
+          application: 'ok',
+          database: databaseOk ? 'ok' : 'error',
+          redis: redisPing.status,
+          queues: queuesStatus,
+        },
+      },
+    };
   }
 }
