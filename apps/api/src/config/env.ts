@@ -78,8 +78,21 @@ const EnvSchema = z
     DARAJA_PASSKEY: z.string().optional(),
     DARAJA_CALLBACK_URL: z.string().optional(),
     DARAJA_B2C_ENABLED: BoolString.default(false),
+
+    // Phase 6.7: Returns & Refunds (live refund execution is strictly disabled)
+    REFUNDS_LIVE_ENABLED: BoolString.default(false),
+    REFUND_ENVIRONMENT: z.enum(['simulation', 'disabled']).default('simulation'),
+    // Provisional unapproved default pending JB Mercantile owner decision.
+    RETURN_DEFAULT_WINDOW_DAYS: z.coerce.number().int().min(1).max(365).default(7),
   })
   .superRefine((env, ctx) => {
+    if (env.REFUNDS_LIVE_ENABLED) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'REFUNDS_LIVE_ENABLED=true is blocked in Phase 6.7; real-money refund execution is disabled.',
+        path: ['REFUNDS_LIVE_ENABLED'],
+      });
+    }
     if (!/^postgres(ql)?:\/\//i.test(env.DATABASE_URL)) {
       ctx.addIssue({
         code: 'custom',
