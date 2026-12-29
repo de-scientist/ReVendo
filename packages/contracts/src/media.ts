@@ -22,6 +22,9 @@ export const MediaPurposeSchema = z.enum([
   'OFFER_IMAGE',
   'SHOP_LOGO',
   'SHOP_BANNER',
+  'RETURN_EVIDENCE',
+  'DISPUTE_EVIDENCE',
+  'INSPECTION_EVIDENCE',
 ]);
 export type MediaPurpose = z.infer<typeof MediaPurposeSchema>;
 

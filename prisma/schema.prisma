@@ -133,6 +133,9 @@ enum MediaPurpose {
   OFFER_IMAGE
   SHOP_LOGO
   SHOP_BANNER
+  RETURN_EVIDENCE
+  DISPUTE_EVIDENCE
+  INSPECTION_EVIDENCE
 }
 
 enum MediaLifecycleStatus {
@@ -364,6 +367,25 @@ model User {
   fulfillmentEvents         FulfillmentEvent[]  @relation("FulfillmentEventActor")
   reportedFulfillmentExceptions FulfillmentException[] @relation("FulfillmentExceptionReporter")
   resolvedFulfillmentExceptions FulfillmentException[] @relation("FulfillmentExceptionResolver")
+  createdReturnPolicies         ReturnPolicy[]         @relation("ReturnPolicyCreator")
+  returnRequests                ReturnRequest[]        @relation("BuyerReturnRequests")
+  inspectedReturnItems          ReturnItem[]           @relation("ReturnItemInspector")
+  returnEvents                  ReturnEvent[]          @relation("ReturnEventActor")
+  uploadedReturnEvidence        ReturnEvidence[]       @relation("ReturnEvidenceUploader")
+  initiatedRefunds              Refund[]               @relation("RefundInitiator")
+  approvedRefunds               Refund[]               @relation("RefundApprover")
+  rejectedRefunds               Refund[]               @relation("RefundRejector")
+  buyerRefunds                  Refund[]               @relation("BuyerRefunds")
+  refundAuthorizations          RefundAuthorization[]  @relation("RefundAuthorizer")
+  refundEvents                  RefundEvent[]          @relation("RefundEventActor")
+  resolvedRefundReconciliations RefundReconciliationRecord[] @relation("RefundReconciliationResolver")
+  openedDisputes                Dispute[]              @relation("DisputeOpener")
+  buyerDisputes                 Dispute[]              @relation("BuyerDisputes")
+  assignedDisputes              Dispute[]              @relation("DisputeAssignedAdmin")
+  submittedDisputeEvidence      DisputeEvidence[]      @relation("DisputeEvidenceSubmitter")
+  disputeEvents                 DisputeEvent[]         @relation("DisputeEventActor")
+  resolvedDisputes              DisputeResolution[]    @relation("DisputeResolver")
+  authorizedInventoryAdjustments InventoryAdjustment[] @relation("InventoryAdjustmentAuthorizer")
 
   @@index([role, createdAt])
   @@index([status, createdAt])
@@ -388,6 +410,10 @@ model SellerProfile {
   vendorOrders         VendorOrder[]
   orderItems           OrderItem[]
   fulfillments         Fulfillment[]
+  returnPolicies       ReturnPolicy[]
+  returnRequests       ReturnRequest[]
+  refunds              Refund[]
+  disputes             Dispute[]
 
   @@index([status, createdAt])
 }
@@ -427,6 +453,9 @@ model Shop {
   vendorOrders         VendorOrder[]
   orderItems           OrderItem[]
   fulfillments         Fulfillment[]
+  returnRequests       ReturnRequest[]
+  refunds              Refund[]
+  disputes             Dispute[]
 
   @@index([status, createdAt])
   @@index([status, county, town])
@@ -483,6 +512,7 @@ model Category {
   commissionRules      CommissionRule[]
   checkoutQuoteItems   CheckoutQuoteItem[]
   orderItems           OrderItem[]
+  returnPolicies       ReturnPolicy[]
 
   @@index([parentId, sortOrder])
   @@index([status, sortOrder])
@@ -551,6 +581,7 @@ model Product {
   media          ProductMedia[]
   checkoutQuoteItems CheckoutQuoteItem[]
   orderItems     OrderItem[]
+  returnItems    ReturnItem[]
 
   @@unique([brandId, normalizedMpn])
   @@index([status, categoryId, createdAt])
@@ -619,6 +650,9 @@ model ProductOffer {
   checkoutQuoteItems      CheckoutQuoteItem[]
   orderItems              OrderItem[]
   inventoryReservations   InventoryReservation[]
+  returnPolicies          ReturnPolicy[]
+  returnItems             ReturnItem[]
+  inventoryAdjustments    InventoryAdjustment[]
 
   @@unique([sellerProfileId, vendorSku])
   @@index([shopId, productId, condition])
@@ -743,6 +777,8 @@ model MediaAsset {
   offerAttachments   ProductOfferMedia[]
   shopLogos          Shop[]                @relation("ShopLogoAsset")
   shopBanners        Shop[]                @relation("ShopBannerAsset")
+  returnEvidence     ReturnEvidence[]
+  disputeEvidence    DisputeEvidence[]
 
   @@unique([storageProvider, providerAssetId])
   @@index([ownerUserId, createdAt])
@@ -1033,6 +1069,9 @@ model CheckoutGroup {
   paymentAllocations PaymentAllocation[]
   reconciliations    PaymentReconciliationRecord[]
   fulfillments       Fulfillment[]
+  returnRequests     ReturnRequest[]
+  refunds            Refund[]
+  disputes           Dispute[]
 
   @@index([buyerUserId, createdAt])
   @@index([buyerUserId, status, createdAt])
@@ -1075,6 +1114,9 @@ model VendorOrder {
   statusHistory       OrderStatusHistory[]
   paymentAllocations  PaymentAllocation[]
   fulfillment         Fulfillment?
+  returnRequests      ReturnRequest[]
+  refunds             Refund[]
+  disputes            Dispute[]
 
   @@unique([checkoutGroupId, shopId])
   @@index([checkoutGroupId])
@@ -1118,6 +1160,8 @@ model OrderItem {
 
   commissionSnapshot OrderCommissionSnapshot?
   reservation        InventoryReservation?
+  returnItems        ReturnItem[]
+  refundItems        RefundItem[]
 
   @@unique([vendorOrderId, productOfferId])
   @@index([vendorOrderId])
@@ -1230,6 +1274,7 @@ model PaymentIntent {
   events          PaymentEvent[]
   allocations     PaymentAllocation[]
   reconciliations PaymentReconciliationRecord[]
+  refunds         Refund[]
 
   @@index([buyerUserId, createdAt])
   @@index([status, expiresAt])
@@ -1322,6 +1367,9 @@ model PaymentAllocation {
   createdAt            DateTime                @default(now())
   reversedAt           DateTime?
 
+  refunds              Refund[]
+  refundAuthorizations RefundAuthorization[]
+
   @@unique([paymentIntentId, vendorOrderId])
   @@index([checkoutGroupId])
   @@index([vendorOrderId])
@@ -1400,6 +1448,7 @@ model Fulfillment {
   events                  FulfillmentEvent[]
   collectionVerifications CollectionVerification[]
   exceptions              FulfillmentException[]
+  disputes                Dispute[]
 
   @@index([checkoutGroupId])
   @@index([buyerUserId, status, createdAt])
@@ -1474,4 +1523,642 @@ model FulfillmentException {
   @@index([fulfillmentId, createdAt])
   @@index([vendorOrderId, createdAt])
   @@index([status, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Phase 6.7: Returns, Refunds, Disputes & Controlled Restocking
+// ---------------------------------------------------------------------------
+
+enum ReturnPolicyScope {
+  GLOBAL_DEFAULT
+  VENDOR
+  CATEGORY
+  PRODUCT_OFFER
+}
+
+enum ReturnReason {
+  WRONG_ITEM_RECEIVED
+  ITEM_NOT_AS_DESCRIBED
+  DAMAGED_ON_ARRIVAL
+  DEFECTIVE_PRODUCT
+  MISSING_COMPONENTS
+  INCOMPLETE_ORDER
+  DUPLICATE_ORDER
+  BUYER_CHANGED_MIND
+  DELIVERY_PROBLEM
+  OTHER
+}
+
+enum ReturnRequestedResolution {
+  FULL_REFUND
+  PARTIAL_REFUND
+  REPLACEMENT_REVIEW
+  REPAIR_REVIEW
+}
+
+enum ReturnRequestStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  INFO_REQUESTED
+  APPROVED
+  REJECTED
+  WITHDRAWN
+  AWAITING_DISPATCH
+  IN_TRANSIT
+  RECEIVED
+  INSPECTION_PENDING
+  INSPECTED
+  CLOSED
+  CANCELLED
+}
+
+enum ReturnInspectionOutcome {
+  APPROVED_FOR_RESTOCK
+  REQUIRES_REPAIR
+  QUARANTINED
+  REJECTED_FOR_RESTOCK
+  DISPOSED
+}
+
+enum ReturnEvidenceType {
+  PRODUCT_PHOTO
+  PACKAGING_PHOTO
+  HANDOVER_EVIDENCE
+  SHIPPING_REFERENCE
+  INSPECTION_DOCUMENT
+  OTHER
+}
+
+enum RefundStatus {
+  REQUESTED
+  UNDER_REVIEW
+  APPROVED
+  AUTHORIZED
+  PROCESSING
+  SUCCEEDED
+  REJECTED
+  FAILED
+  CANCELLED
+  RECONCILIATION_REQUIRED
+}
+
+enum RefundAttemptStatus {
+  CREATED
+  INITIATED
+  AWAITING_PROVIDER
+  SUCCEEDED
+  FAILED
+  UNKNOWN
+  REQUIRES_RECONCILIATION
+  CANCELLED
+}
+
+enum RefundProvider {
+  SIMULATION
+  MPESA_DARAJA_DISABLED
+  BANK_TRANSFER_DISABLED
+}
+
+enum RefundCommissionTreatment {
+  PENDING_POLICY_DECISION
+  COMMISSION_RETAINED
+  COMMISSION_PROPORTIONAL_REVERSAL
+}
+
+enum RefundReconciliationIssueType {
+  AMOUNT_MISMATCH
+  CURRENCY_MISMATCH
+  ALLOCATION_MISMATCH
+  DUPLICATE_CALLBACK
+  UNKNOWN_PROVIDER_STATUS
+  REVERSED_OR_DISPUTED_REFUND
+  PROVIDER_FAILURE
+  DELAYED_CONFIRMATION
+}
+
+enum DisputeCategory {
+  RETURN_DISPUTE
+  REFUND_DISPUTE
+  DELIVERY_HANDOVER_DISPUTE
+  PRODUCT_DESCRIPTION_DISPUTE
+  DAMAGED_OR_MISSING_GOODS
+  CONFLICTING_INSPECTION_EVIDENCE
+  PAYMENT_DISPUTE
+  OTHER
+}
+
+enum DisputeStatus {
+  OPEN
+  UNDER_REVIEW
+  EVIDENCE_REQUESTED
+  INVESTIGATION
+  ESCALATED
+  RESOLVED
+  REJECTED
+  WITHDRAWN
+  CLOSED
+}
+
+enum DisputeEvidenceVisibility {
+  SHARED_PARTIES
+  BUYER_AND_ADMIN
+  VENDOR_AND_ADMIN
+  ADMIN_ONLY
+}
+
+enum DisputeResolutionOutcome {
+  FAVOR_BUYER_FULL_REFUND_ELIGIBLE
+  FAVOR_BUYER_PARTIAL_REFUND_ELIGIBLE
+  FAVOR_VENDOR_NO_REFUND
+  MUTUAL_SETTLEMENT_PENDING_FINANCE
+  RETURN_REINSPECTION_REQUIRED
+  DISMISSED
+}
+
+enum InventoryAdjustmentType {
+  RETURN_RESTOCK
+}
+
+enum InventoryAdjustmentStatus {
+  AUTHORIZED_APPLIED
+}
+
+model ReturnPolicy {
+  id                          String            @id @default(cuid()) @db.VarChar(30)
+  scope                       ReturnPolicyScope
+  sellerProfileId             String?           @db.VarChar(30)
+  sellerProfile               SellerProfile?    @relation(fields: [sellerProfileId], references: [id], onDelete: Restrict)
+  categoryId                  String?           @db.VarChar(30)
+  category                    Category?         @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  productOfferId              String?           @db.VarChar(30)
+  productOffer                ProductOffer?     @relation(fields: [productOfferId], references: [id], onDelete: Restrict)
+  isReturnable                Boolean           @default(true)
+  returnWindowDays            Int?
+  requiresReceiptConfirmation Boolean           @default(true)
+  allowedReasons              Json?
+  excludedConditions          Json?
+  restockFeeBps               Int               @default(0)
+  shippingCostResponsibility  String            @default("PENDING_POLICY") @db.VarChar(40)
+  isApprovedPolicy            Boolean           @default(false)
+  version                     Int               @default(1)
+  priority                    Int               @default(0)
+  isActive                    Boolean           @default(true)
+  effectiveFrom               DateTime          @default(now())
+  effectiveTo                 DateTime?
+  createdByUserId             String?           @db.VarChar(30)
+  createdBy                   User?             @relation("ReturnPolicyCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  createdAt                   DateTime          @default(now())
+  updatedAt                   DateTime          @updatedAt
+
+  @@index([scope, isActive, effectiveFrom, effectiveTo])
+  @@index([sellerProfileId, isActive])
+  @@index([categoryId, isActive])
+  @@index([productOfferId, isActive])
+}
+
+model ReturnRequest {
+  id                  String                    @id @default(cuid()) @db.VarChar(30)
+  returnNumber        String                    @unique @db.VarChar(45)
+  checkoutGroupId     String                    @db.VarChar(30)
+  checkoutGroup       CheckoutGroup             @relation(fields: [checkoutGroupId], references: [id], onDelete: Restrict)
+  vendorOrderId       String                    @db.VarChar(30)
+  vendorOrder         VendorOrder               @relation(fields: [vendorOrderId], references: [id], onDelete: Restrict)
+  buyerUserId         String                    @db.VarChar(30)
+  buyerUser           User                      @relation("BuyerReturnRequests", fields: [buyerUserId], references: [id], onDelete: Restrict)
+  sellerProfileId     String                    @db.VarChar(30)
+  sellerProfile       SellerProfile             @relation(fields: [sellerProfileId], references: [id], onDelete: Restrict)
+  shopId              String                    @db.VarChar(30)
+  shop                Shop                      @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  reason              ReturnReason
+  explanation         String                    @db.Text
+  requestedResolution ReturnRequestedResolution
+  status              ReturnRequestStatus       @default(SUBMITTED)
+  eligibilitySnapshot Json
+  requiresAdminReview Boolean                   @default(false)
+  vendorDecisionNote  String?                   @db.VarChar(1000)
+  adminDecisionNote   String?                   @db.VarChar(1000)
+  carrierName         String?                   @db.VarChar(120)
+  trackingReference   String?                   @db.VarChar(120)
+  submittedAt         DateTime                  @default(now())
+  reviewedAt          DateTime?
+  approvedAt          DateTime?
+  rejectedAt          DateTime?
+  withdrawnAt         DateTime?
+  dispatchedAt        DateTime?
+  receivedAt          DateTime?
+  inspectedAt         DateTime?
+  closedAt            DateTime?
+  createdAt           DateTime                  @default(now())
+  updatedAt           DateTime                  @updatedAt
+
+  items                ReturnItem[]
+  events               ReturnEvent[]
+  evidence             ReturnEvidence[]
+  refunds              Refund[]
+  disputes             Dispute[]
+  inventoryAdjustments InventoryAdjustment[]
+
+  @@index([checkoutGroupId])
+  @@index([vendorOrderId, status, createdAt])
+  @@index([buyerUserId, status, createdAt])
+  @@index([sellerProfileId, status, createdAt])
+  @@index([shopId, status, createdAt])
+  @@index([status, createdAt])
+}
+
+model ReturnItem {
+  id                     String                   @id @default(cuid()) @db.VarChar(30)
+  returnRequestId        String                   @db.VarChar(30)
+  returnRequest          ReturnRequest            @relation(fields: [returnRequestId], references: [id], onDelete: Restrict)
+  orderItemId            String                   @db.VarChar(30)
+  orderItem              OrderItem                @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
+  productOfferId         String                   @db.VarChar(30)
+  productOffer           ProductOffer             @relation(fields: [productOfferId], references: [id], onDelete: Restrict)
+  productId              String                   @db.VarChar(30)
+  product                Product                  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  requestedQuantity      Int
+  authorizedQuantity     Int                      @default(0)
+  receivedQuantity       Int                      @default(0)
+  inspectedQuantity      Int                      @default(0)
+  acceptedQuantity       Int                      @default(0)
+  rejectedQuantity       Int                      @default(0)
+  restockedQuantity      Int                      @default(0)
+  inspectionOutcome      ReturnInspectionOutcome?
+  inspectionNote         String?                  @db.VarChar(1000)
+  inspectedByUserId      String?                  @db.VarChar(30)
+  inspectedByUser        User?                    @relation("ReturnItemInspector", fields: [inspectedByUserId], references: [id], onDelete: SetNull)
+  inspectedAt            DateTime?
+  unitPriceMinorSnapshot BigInt
+  currency               String                   @default("KES") @db.VarChar(3)
+  createdAt              DateTime                 @default(now())
+  updatedAt              DateTime                 @updatedAt
+
+  evidence             ReturnEvidence[]
+  refundItems          RefundItem[]
+  inventoryAdjustments InventoryAdjustment[]
+
+  @@unique([returnRequestId, orderItemId])
+  @@index([orderItemId])
+  @@index([productOfferId])
+}
+
+model ReturnEvent {
+  id              String               @id @default(cuid()) @db.VarChar(30)
+  returnRequestId String               @db.VarChar(30)
+  returnRequest   ReturnRequest        @relation(fields: [returnRequestId], references: [id], onDelete: Restrict)
+  vendorOrderId   String               @db.VarChar(30)
+  actorId         String?              @db.VarChar(30)
+  actor           User?                @relation("ReturnEventActor", fields: [actorId], references: [id], onDelete: SetNull)
+  actorRole       String               @db.VarChar(20)
+  action          String               @db.VarChar(60)
+  fromStatus      ReturnRequestStatus?
+  toStatus        ReturnRequestStatus
+  note            String?              @db.VarChar(1000)
+  correlationId   String?              @db.VarChar(64)
+  evidenceIds     Json?
+  metadata        Json?
+  createdAt       DateTime             @default(now())
+
+  @@index([returnRequestId, createdAt])
+  @@index([vendorOrderId, createdAt])
+  @@index([actorId, createdAt])
+}
+
+model ReturnEvidence {
+  id               String             @id @default(cuid()) @db.VarChar(30)
+  returnRequestId  String             @db.VarChar(30)
+  returnRequest    ReturnRequest      @relation(fields: [returnRequestId], references: [id], onDelete: Restrict)
+  returnItemId     String?            @db.VarChar(30)
+  returnItem       ReturnItem?        @relation(fields: [returnItemId], references: [id], onDelete: Restrict)
+  uploadedByUserId String             @db.VarChar(30)
+  uploadedByUser   User               @relation("ReturnEvidenceUploader", fields: [uploadedByUserId], references: [id], onDelete: Restrict)
+  uploaderRole     String             @db.VarChar(20)
+  evidenceType     ReturnEvidenceType
+  mediaAssetId     String?            @db.VarChar(30)
+  mediaAsset       MediaAsset?        @relation(fields: [mediaAssetId], references: [id], onDelete: Restrict)
+  fileReference    String             @db.VarChar(255)
+  contentType      String?            @db.VarChar(100)
+  checksumSha256   String?            @db.VarChar(64)
+  description      String?            @db.VarChar(500)
+  metadata         Json?
+  createdAt        DateTime           @default(now())
+
+  @@index([returnRequestId, createdAt])
+  @@index([returnItemId])
+  @@index([uploadedByUserId])
+  @@index([mediaAssetId])
+}
+
+model Refund {
+  id                     String                    @id @default(cuid()) @db.VarChar(30)
+  refundNumber           String                    @unique @db.VarChar(45)
+  checkoutGroupId        String                    @db.VarChar(30)
+  checkoutGroup          CheckoutGroup             @relation(fields: [checkoutGroupId], references: [id], onDelete: Restrict)
+  vendorOrderId          String                    @db.VarChar(30)
+  vendorOrder            VendorOrder               @relation(fields: [vendorOrderId], references: [id], onDelete: Restrict)
+  paymentIntentId        String?                   @db.VarChar(30)
+  paymentIntent          PaymentIntent?            @relation(fields: [paymentIntentId], references: [id], onDelete: Restrict)
+  paymentAllocationId    String?                   @db.VarChar(30)
+  paymentAllocation      PaymentAllocation?        @relation(fields: [paymentAllocationId], references: [id], onDelete: Restrict)
+  returnRequestId        String?                   @db.VarChar(30)
+  returnRequest          ReturnRequest?            @relation(fields: [returnRequestId], references: [id], onDelete: Restrict)
+  buyerUserId            String                    @db.VarChar(30)
+  buyerUser              User                      @relation("BuyerRefunds", fields: [buyerUserId], references: [id], onDelete: Restrict)
+  sellerProfileId        String                    @db.VarChar(30)
+  sellerProfile          SellerProfile             @relation(fields: [sellerProfileId], references: [id], onDelete: Restrict)
+  shopId                 String                    @db.VarChar(30)
+  shop                   Shop                      @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  reason                 String                    @db.VarChar(120)
+  explanation            String?                   @db.VarChar(1000)
+  status                 RefundStatus              @default(REQUESTED)
+  currency               String                    @default("KES") @db.VarChar(3)
+  merchandiseAmountMinor BigInt
+  deliveryAmountMinor    BigInt                    @default(0)
+  totalAmountMinor       BigInt
+  commissionTreatment    RefundCommissionTreatment @default(PENDING_POLICY_DECISION)
+  commissionImpactMinor  BigInt?
+  calculationSnapshot    Json
+  initiatingActorId      String                    @db.VarChar(30)
+  initiatingActor        User                      @relation("RefundInitiator", fields: [initiatingActorId], references: [id], onDelete: Restrict)
+  initiatingActorRole    String                    @db.VarChar(20)
+  approvedByUserId       String?                   @db.VarChar(30)
+  approvedByUser         User?                     @relation("RefundApprover", fields: [approvedByUserId], references: [id], onDelete: SetNull)
+  approvedAt             DateTime?
+  rejectedByUserId       String?                   @db.VarChar(30)
+  rejectedByUser         User?                     @relation("RefundRejector", fields: [rejectedByUserId], references: [id], onDelete: SetNull)
+  rejectedAt             DateTime?
+  rejectionReason        String?                   @db.VarChar(500)
+  succeededAt            DateTime?
+  failedAt               DateTime?
+  cancelledAt            DateTime?
+  createdAt              DateTime                  @default(now())
+  updatedAt              DateTime                  @updatedAt
+
+  items           RefundItem[]
+  authorization   RefundAuthorization?
+  attempts        RefundAttempt[]
+  events          RefundEvent[]
+  reconciliations RefundReconciliationRecord[]
+  disputes        Dispute[]
+
+  @@index([checkoutGroupId])
+  @@index([vendorOrderId, status, createdAt])
+  @@index([buyerUserId, status, createdAt])
+  @@index([sellerProfileId, status, createdAt])
+  @@index([returnRequestId])
+  @@index([paymentAllocationId])
+  @@index([status, createdAt])
+}
+
+model RefundItem {
+  id             String      @id @default(cuid()) @db.VarChar(30)
+  refundId       String      @db.VarChar(30)
+  refund         Refund      @relation(fields: [refundId], references: [id], onDelete: Restrict)
+  orderItemId    String      @db.VarChar(30)
+  orderItem      OrderItem   @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
+  returnItemId   String?     @db.VarChar(30)
+  returnItem     ReturnItem? @relation(fields: [returnItemId], references: [id], onDelete: Restrict)
+  quantity       Int
+  unitPriceMinor BigInt
+  amountMinor    BigInt
+  currency       String      @default("KES") @db.VarChar(3)
+  createdAt      DateTime    @default(now())
+
+  @@unique([refundId, orderItemId])
+  @@index([orderItemId])
+  @@index([returnItemId])
+}
+
+model RefundAuthorization {
+  id                    String             @id @default(cuid()) @db.VarChar(30)
+  refundId              String             @unique @db.VarChar(30)
+  refund                Refund             @relation(fields: [refundId], references: [id], onDelete: Restrict)
+  authorizedAmountMinor BigInt
+  currency              String             @default("KES") @db.VarChar(3)
+  paymentAllocationId   String?            @db.VarChar(30)
+  paymentAllocation     PaymentAllocation? @relation(fields: [paymentAllocationId], references: [id], onDelete: Restrict)
+  authorizingUserId     String             @db.VarChar(30)
+  authorizingUser       User               @relation("RefundAuthorizer", fields: [authorizingUserId], references: [id], onDelete: Restrict)
+  authorizationReason   String             @db.VarChar(500)
+  authorizationRef      String             @unique @db.VarChar(45)
+  version               Int                @default(1)
+  idempotencyKey        String             @unique @db.VarChar(120)
+  authorizedAt          DateTime           @default(now())
+
+  attempts RefundAttempt[]
+
+  @@index([paymentAllocationId])
+  @@index([authorizingUserId])
+}
+
+model RefundAttempt {
+  id                     String              @id @default(cuid()) @db.VarChar(30)
+  attemptNumber          String              @unique @db.VarChar(45)
+  refundId               String              @db.VarChar(30)
+  refund                 Refund              @relation(fields: [refundId], references: [id], onDelete: Restrict)
+  authorizationId        String              @db.VarChar(30)
+  authorization          RefundAuthorization @relation(fields: [authorizationId], references: [id], onDelete: Restrict)
+  environment            PaymentEnvironment
+  provider               RefundProvider
+  merchantReference      String              @unique @db.VarChar(80)
+  providerRequestId      String?             @unique @db.VarChar(120)
+  providerTransactionRef String?             @db.VarChar(120)
+  amountMinor            BigInt
+  currency               String              @default("KES") @db.VarChar(3)
+  status                 RefundAttemptStatus @default(CREATED)
+  failureCode            String?             @db.VarChar(60)
+  failureDescription     String?             @db.VarChar(255)
+  sanitizedProviderMeta  Json?
+  initiatedAt            DateTime?
+  completedAt            DateTime?
+  createdAt              DateTime            @default(now())
+  updatedAt              DateTime            @updatedAt
+
+  events          RefundEvent[]
+  reconciliations RefundReconciliationRecord[]
+
+  @@unique([provider, providerTransactionRef])
+  @@index([refundId, createdAt])
+  @@index([authorizationId])
+  @@index([status, createdAt])
+}
+
+model RefundEvent {
+  id               String          @id @default(cuid()) @db.VarChar(30)
+  refundId         String          @db.VarChar(30)
+  refund           Refund          @relation(fields: [refundId], references: [id], onDelete: Restrict)
+  refundAttemptId  String?         @db.VarChar(30)
+  refundAttempt    RefundAttempt?  @relation(fields: [refundAttemptId], references: [id], onDelete: Restrict)
+  actorId          String?         @db.VarChar(30)
+  actor            User?           @relation("RefundEventActor", fields: [actorId], references: [id], onDelete: SetNull)
+  actorRole        String          @db.VarChar(20)
+  eventType        String          @db.VarChar(60)
+  fromStatus       RefundStatus?
+  toStatus         RefundStatus
+  provider         RefundProvider?
+  providerEventId  String?         @db.VarChar(140)
+  amountMinor      BigInt?
+  currency         String?         @db.VarChar(3)
+  sanitizedPayload Json?
+  note             String?         @db.VarChar(1000)
+  createdAt        DateTime        @default(now())
+
+  @@unique([provider, providerEventId])
+  @@index([refundId, createdAt])
+  @@index([refundAttemptId, createdAt])
+}
+
+model RefundReconciliationRecord {
+  id                  String                      @id @default(cuid()) @db.VarChar(30)
+  refundId            String                      @db.VarChar(30)
+  refund              Refund                      @relation(fields: [refundId], references: [id], onDelete: Restrict)
+  refundAttemptId     String?                     @db.VarChar(30)
+  refundAttempt       RefundAttempt?              @relation(fields: [refundAttemptId], references: [id], onDelete: Restrict)
+  issueType           RefundReconciliationIssueType
+  status              PaymentReconciliationStatus @default(OPEN)
+  expectedAmountMinor BigInt?
+  observedAmountMinor BigInt?
+  currency            String                      @default("KES") @db.VarChar(3)
+  summary             String                      @db.VarChar(255)
+  details             Json?
+  resolvedByUserId    String?                     @db.VarChar(30)
+  resolvedByUser      User?                       @relation("RefundReconciliationResolver", fields: [resolvedByUserId], references: [id], onDelete: SetNull)
+  resolutionNote      String?                     @db.VarChar(500)
+  resolvedAt          DateTime?
+  createdAt           DateTime                    @default(now())
+  updatedAt           DateTime                    @updatedAt
+
+  @@index([status, issueType, createdAt])
+  @@index([refundId])
+}
+
+model Dispute {
+  id                  String          @id @default(cuid()) @db.VarChar(30)
+  disputeNumber       String          @unique @db.VarChar(45)
+  checkoutGroupId     String          @db.VarChar(30)
+  checkoutGroup       CheckoutGroup   @relation(fields: [checkoutGroupId], references: [id], onDelete: Restrict)
+  vendorOrderId       String          @db.VarChar(30)
+  vendorOrder         VendorOrder     @relation(fields: [vendorOrderId], references: [id], onDelete: Restrict)
+  fulfillmentId       String?         @db.VarChar(30)
+  fulfillment         Fulfillment?    @relation(fields: [fulfillmentId], references: [id], onDelete: Restrict)
+  returnRequestId     String?         @db.VarChar(30)
+  returnRequest       ReturnRequest?  @relation(fields: [returnRequestId], references: [id], onDelete: Restrict)
+  refundId            String?         @db.VarChar(30)
+  refund              Refund?         @relation(fields: [refundId], references: [id], onDelete: Restrict)
+  openedByUserId      String          @db.VarChar(30)
+  openedByUser        User            @relation("DisputeOpener", fields: [openedByUserId], references: [id], onDelete: Restrict)
+  openedByRole        String          @db.VarChar(20)
+  buyerUserId         String          @db.VarChar(30)
+  buyerUser           User            @relation("BuyerDisputes", fields: [buyerUserId], references: [id], onDelete: Restrict)
+  sellerProfileId     String          @db.VarChar(30)
+  sellerProfile       SellerProfile   @relation(fields: [sellerProfileId], references: [id], onDelete: Restrict)
+  shopId              String          @db.VarChar(30)
+  shop                Shop            @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  category            DisputeCategory
+  status              DisputeStatus   @default(OPEN)
+  title               String          @db.VarChar(200)
+  description         String          @db.Text
+  assignedAdminUserId String?         @db.VarChar(30)
+  assignedAdmin       User?           @relation("DisputeAssignedAdmin", fields: [assignedAdminUserId], references: [id], onDelete: SetNull)
+  escalatedAt         DateTime?
+  resolvedAt          DateTime?
+  closedAt            DateTime?
+  withdrawnAt         DateTime?
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  evidence   DisputeEvidence[]
+  events     DisputeEvent[]
+  resolution DisputeResolution?
+
+  @@index([checkoutGroupId])
+  @@index([vendorOrderId, status, createdAt])
+  @@index([buyerUserId, status, createdAt])
+  @@index([sellerProfileId, status, createdAt])
+  @@index([returnRequestId])
+  @@index([refundId])
+  @@index([status, createdAt])
+}
+
+model DisputeEvidence {
+  id                String                    @id @default(cuid()) @db.VarChar(30)
+  disputeId         String                    @db.VarChar(30)
+  dispute           Dispute                   @relation(fields: [disputeId], references: [id], onDelete: Restrict)
+  submittedByUserId String                    @db.VarChar(30)
+  submittedByUser   User                      @relation("DisputeEvidenceSubmitter", fields: [submittedByUserId], references: [id], onDelete: Restrict)
+  submitterRole     String                    @db.VarChar(20)
+  evidenceType      ReturnEvidenceType
+  visibility        DisputeEvidenceVisibility @default(SHARED_PARTIES)
+  mediaAssetId      String?                   @db.VarChar(30)
+  mediaAsset        MediaAsset?               @relation(fields: [mediaAssetId], references: [id], onDelete: Restrict)
+  fileReference     String                    @db.VarChar(255)
+  contentType       String?                   @db.VarChar(100)
+  checksumSha256    String?                   @db.VarChar(64)
+  description       String?                   @db.VarChar(500)
+  metadata          Json?
+  createdAt         DateTime                  @default(now())
+
+  @@index([disputeId, createdAt])
+  @@index([submittedByUserId])
+  @@index([mediaAssetId])
+}
+
+model DisputeEvent {
+  id            String         @id @default(cuid()) @db.VarChar(30)
+  disputeId     String         @db.VarChar(30)
+  dispute       Dispute        @relation(fields: [disputeId], references: [id], onDelete: Restrict)
+  actorId       String?        @db.VarChar(30)
+  actor         User?          @relation("DisputeEventActor", fields: [actorId], references: [id], onDelete: SetNull)
+  actorRole     String         @db.VarChar(20)
+  action        String         @db.VarChar(60)
+  fromStatus    DisputeStatus?
+  toStatus      DisputeStatus
+  note          String?        @db.VarChar(1000)
+  correlationId String?        @db.VarChar(64)
+  createdAt     DateTime       @default(now())
+
+  @@index([disputeId, createdAt])
+  @@index([actorId, createdAt])
+}
+
+model DisputeResolution {
+  id                   String                   @id @default(cuid()) @db.VarChar(30)
+  disputeId            String                   @unique @db.VarChar(30)
+  dispute              Dispute                  @relation(fields: [disputeId], references: [id], onDelete: Restrict)
+  outcome              DisputeResolutionOutcome
+  rationale            String                   @db.Text
+  resolvedByUserId     String                   @db.VarChar(30)
+  resolvedByUser       User                     @relation("DisputeResolver", fields: [resolvedByUserId], references: [id], onDelete: Restrict)
+  financialConsequence String                   @db.VarChar(500)
+  returnConsequence    String                   @db.VarChar(500)
+  inventoryConsequence String                   @db.VarChar(500)
+  appealEligible       Boolean                  @default(true)
+  appealDeadlineAt     DateTime?
+  resolvedAt           DateTime                 @default(now())
+}
+
+model InventoryAdjustment {
+  id                 String                    @id @default(cuid()) @db.VarChar(30)
+  adjustmentNumber   String                    @unique @db.VarChar(45)
+  type               InventoryAdjustmentType   @default(RETURN_RESTOCK)
+  status             InventoryAdjustmentStatus @default(AUTHORIZED_APPLIED)
+  productOfferId     String                    @db.VarChar(30)
+  productOffer       ProductOffer              @relation(fields: [productOfferId], references: [id], onDelete: Restrict)
+  returnRequestId    String                    @db.VarChar(30)
+  returnRequest      ReturnRequest             @relation(fields: [returnRequestId], references: [id], onDelete: Restrict)
+  returnItemId       String                    @db.VarChar(30)
+  returnItem         ReturnItem                @relation(fields: [returnItemId], references: [id], onDelete: Restrict)
+  quantityDelta      Int
+  stockBefore        Int
+  stockAfter         Int
+  inspectionOutcome  ReturnInspectionOutcome
+  authorizedByUserId String                    @db.VarChar(30)
+  authorizedByUser   User                      @relation("InventoryAdjustmentAuthorizer", fields: [authorizedByUserId], references: [id], onDelete: Restrict)
+  authorizationNote  String                    @db.VarChar(500)
+  idempotencyKey     String                    @unique @db.VarChar(120)
+  createdAt          DateTime                  @default(now())
+
+  @@index([productOfferId, createdAt])
+  @@index([returnRequestId])
+  @@index([returnItemId])
 }
