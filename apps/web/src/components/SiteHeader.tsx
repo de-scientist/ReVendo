@@ -1,6 +1,19 @@
 import Link from 'next/link';
+import type { PublicUser } from '@revendo/contracts';
+import { LogoutButton } from './LogoutButton';
 
-export function SiteHeader({ initialSearch = '' }: { initialSearch?: string }) {
+export function SiteHeader({
+  initialSearch = '',
+  user = null,
+}: {
+  initialSearch?: string;
+  user?: PublicUser | null;
+}) {
+  const isAdmin = Boolean(user?.capabilities.includes('ADMIN'));
+  const isVendorOrBuyer = Boolean(
+    user && (user.capabilities.includes('VENDOR') || user.capabilities.includes('BUYER')),
+  );
+
   return (
     <header className="site-header">
       <div className="container header-inner">
@@ -27,6 +40,18 @@ export function SiteHeader({ initialSearch = '' }: { initialSearch?: string }) {
         <nav className="header-nav" aria-label="Main navigation">
           <Link href="/products">Catalogue</Link>
           <Link href="/shops">Shops</Link>
+          {isVendorOrBuyer && <Link href="/vendor">Vendor Portal</Link>}
+          {isAdmin && <Link href="/admin">Admin Portal</Link>}
+          {user ? (
+            <LogoutButton />
+          ) : (
+            <>
+              <Link href="/login">Sign in</Link>
+              <Link href="/register" className="btn btn-primary btn-sm" style={{ color: '#fff' }}>
+                Register
+              </Link>
+            </>
+          )}
         </nav>
       </div>
     </header>

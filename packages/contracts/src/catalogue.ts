@@ -5,7 +5,7 @@ import {
   MinorUnitsSchema,
   PaginationInputSchema,
   paginatedResponse,
-} from './index';
+} from './primitives';
 import { EntityMediaItemSchema, PublicMediaItemSchema } from './media';
 
 // ---------------------------------------------------------------- catalogue enums

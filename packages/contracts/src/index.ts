@@ -1,5 +1,31 @@
 import { z } from 'zod';
 import { PublicMediaItemSchema } from './media';
+import {
+  CurrencySchema,
+  DEFAULT_CURRENCY,
+  MinorUnitsSchema,
+  PositiveMinorUnitsSchema,
+  minorUnitsToBigInt,
+  bigIntToMinorUnits,
+  formatKes,
+  PaginationInputSchema,
+  paginatedResponse,
+  MediaReferenceIdSchema,
+} from './primitives';
+
+export {
+  CurrencySchema,
+  DEFAULT_CURRENCY,
+  MinorUnitsSchema,
+  PositiveMinorUnitsSchema,
+  minorUnitsToBigInt,
+  bigIntToMinorUnits,
+  formatKes,
+  PaginationInputSchema,
+  paginatedResponse,
+  MediaReferenceIdSchema,
+};
+export type { Currency, MinorUnits, PositiveMinorUnits, PaginationInput } from './primitives';
 
 /**
  * Shared ReVendo contracts (Phase 1).
@@ -17,58 +43,7 @@ import { PublicMediaItemSchema } from './media';
  *   before commission math lands (Phase 5); until then only representation is fixed.
  */
 
-// ---------------------------------------------------------------- currency
-export const CurrencySchema = z.literal('KES');
-export type Currency = z.infer<typeof CurrencySchema>;
-export const DEFAULT_CURRENCY: Currency = 'KES';
-
-// ---------------------------------------------------------------- money
-const MAX_MINOR_UNITS = 9_000_000_000_000_000n; // 9e15 — well within BIGINT + safe-string range
-
-/** Decimal-string encoding of a non-negative integer in minor units. */
-export const MinorUnitsSchema = z
-  .string()
-  .regex(/^(0|[1-9]\d*)$/, 'Expected a non-negative integer in minor units')
-  .refine((v) => {
-    try {
-      return BigInt(v) <= MAX_MINOR_UNITS;
-    } catch {
-      return false;
-    }
-  }, 'Amount exceeds maximum supported value');
-export type MinorUnits = z.infer<typeof MinorUnitsSchema>;
-
-/** Positive (strictly > 0) minor-unit amount, for prices / charges. */
-export const PositiveMinorUnitsSchema = MinorUnitsSchema.refine((v) => {
-  try {
-    return BigInt(v) > 0n;
-  } catch {
-    return false;
-  }
-}, {
-  message: 'Amount must be greater than zero',
-});
-export type PositiveMinorUnits = z.infer<typeof PositiveMinorUnitsSchema>;
-
-export function minorUnitsToBigInt(v: MinorUnits): bigint {
-  return BigInt(v);
-}
-
-export function bigIntToMinorUnits(v: bigint): MinorUnits {
-  if (v < 0n || v > MAX_MINOR_UNITS) throw new RangeError('Minor-unit value out of range');
-  return v.toString() as MinorUnits;
-}
-
-/** Format minor units for display only (never for computation). */
-export function formatKes(minor: string | bigint): string {
-  const cents = typeof minor === 'bigint' ? minor : BigInt(minor);
-  const negative = cents < 0n;
-  const abs = negative ? -cents : cents;
-  const shillings = abs / 100n;
-  const remainder = (abs % 100n).toString().padStart(2, '0');
-  const grouped = shillings.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  return `${negative ? '-' : ''}KSh ${grouped}.${remainder}`;
-}
+// ---------------------------------------------------------------- currency & money (re-exported from ./primitives)
 
 // ---------------------------------------------------------------- phones (Kenya, E.164)
 const KENYA_E164 = /^\+254[1-9]\d{8}$/;
@@ -97,21 +72,7 @@ export function normalizeKenyaPhone(input: string): KenyaPhone | null {
   return null;
 }
 
-// ---------------------------------------------------------------- pagination
-export const PaginationInputSchema = z.object({
-  page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(1).max(100).default(20),
-});
-export type PaginationInput = z.infer<typeof PaginationInputSchema>;
-
-export function paginatedResponse<T extends z.ZodTypeAny>(item: T) {
-  return z.object({
-    data: z.array(item),
-    page: z.number().int().min(1),
-    pageSize: z.number().int().min(1),
-    total: z.number().int().min(0),
-  });
-}
+// ---------------------------------------------------------------- pagination (re-exported from ./primitives)
 
 // ---------------------------------------------------------------- api envelope
 export const ApiErrorSchema = z.object({
@@ -594,19 +555,7 @@ export const ShopLocationFieldSchema = z
  * Provider-agnostic opaque media asset reference.
  * Rejects arbitrary URLs, schemes, and path traversal; compatible with future Cloudinary public IDs.
  */
-export const MediaReferenceIdSchema = z
-  .string()
-  .trim()
-  .min(3, 'Media reference must be at least 3 characters')
-  .max(120, 'Media reference must be at most 120 characters')
-  .regex(
-    /^[a-zA-Z0-9][a-zA-Z0-9/_-]*[a-zA-Z0-9]$/,
-    'Media reference must be an opaque asset identifier, not a URL',
-  )
-  .refine(
-    (val) => !val.includes('..') && !val.includes('//'),
-    'Media reference must not contain path traversal or empty segments',
-  );
+// MediaReferenceIdSchema re-exported from ./primitives
 
 const ShopEditableFields = {
   name: ShopNameSchema,
@@ -754,11 +703,6 @@ export type PublicShopListResponse = z.infer<typeof PublicShopListResponseSchema
 
 export const AdminShopListResponseSchema = paginatedResponse(VendorShopResponseSchema);
 export type AdminShopListResponse = z.infer<typeof AdminShopListResponseSchema>;
-
-import { PublicShopOfferItemSchema } from './offers';
-
-export const PublicShopProductsResponseSchema = paginatedResponse(PublicShopOfferItemSchema);
-export type PublicShopProductsResponse = z.infer<typeof PublicShopProductsResponseSchema>;
 
 // ---------------------------------------------------------------- admin vendors & audit (Phase 4)
 export const AdminListVendorsQuerySchema = PaginationInputSchema.extend({

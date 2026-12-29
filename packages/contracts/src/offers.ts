@@ -5,7 +5,7 @@ import {
   PaginationInputSchema,
   PositiveMinorUnitsSchema,
   paginatedResponse,
-} from './index';
+} from './primitives';
 import { EntityMediaItemSchema, PublicMediaItemSchema } from './media';
 
 // ---------------------------------------------------------------- offer enums
@@ -447,3 +447,6 @@ export const PublicShopOfferItemSchema = z.object({
   media: z.array(PublicMediaItemSchema).optional(),
 });
 export type PublicShopOfferItem = z.infer<typeof PublicShopOfferItemSchema>;
+
+export const PublicShopProductsResponseSchema = paginatedResponse(PublicShopOfferItemSchema);
+export type PublicShopProductsResponse = z.infer<typeof PublicShopProductsResponseSchema>;
