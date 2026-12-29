@@ -12,6 +12,7 @@ import { CommissionModule } from './commission/commission.module';
 import { AppConfigModule } from './config/app-config.module';
 import { DatabaseModule } from './database/database.module';
 import { EmailModule } from './email/email.module';
+import { FulfillmentModule } from './fulfillment/fulfillment.module';
 import { HealthModule } from './health/health.module';
 import { IdentityModule } from './identity/identity.module';
 import { InventoryModule } from './inventory/inventory.module';
@@ -49,6 +50,7 @@ import { VendorsModule } from './vendors/vendors.module';
     InventoryModule,
     OrdersModule,
     PaymentsModule,
+    FulfillmentModule,
     AuditModule,
   ],
   providers: [

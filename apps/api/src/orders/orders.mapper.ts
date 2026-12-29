@@ -111,6 +111,17 @@ export function toVendorOrderDetail(vo: VendorOrderFullRecord): VendorOrderDetai
     expiredAt: vo.expiredAt ? vo.expiredAt.toISOString() : null,
     createdAt: vo.createdAt.toISOString(),
     updatedAt: vo.updatedAt.toISOString(),
+    fulfillmentSummary: vo.fulfillment
+      ? {
+          id: vo.fulfillment.id,
+          fulfillmentNumber: vo.fulfillment.fulfillmentNumber,
+          method: vo.fulfillment.method,
+          status: vo.fulfillment.status,
+          trackingReference: vo.fulfillment.trackingReference ?? null,
+          inventoryConsumed: vo.fulfillment.inventoryConsumedAt !== null,
+          updatedAt: vo.fulfillment.updatedAt.toISOString(),
+        }
+      : null,
     items: vo.items.map(toOrderItemSnapshot),
   };
 }

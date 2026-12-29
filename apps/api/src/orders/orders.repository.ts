@@ -12,6 +12,17 @@ export const VENDOR_ORDER_FULL_INCLUDE = {
       reservation: true,
     },
   },
+  fulfillment: {
+    select: {
+      id: true,
+      fulfillmentNumber: true,
+      method: true,
+      status: true,
+      trackingReference: true,
+      inventoryConsumedAt: true,
+      updatedAt: true,
+    },
+  },
 } satisfies Prisma.VendorOrderInclude;
 
 export const CHECKOUT_GROUP_FULL_INCLUDE = {
