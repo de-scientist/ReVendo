@@ -95,7 +95,8 @@ describe('Phase 6.7 Returns, Refunds, Disputes & Controlled Restocking (PostgreS
 
   afterAll(async () => {
     if (prisma) {
-      if (createdGroupIds.length > 0) {
+      try {
+        if (createdGroupIds.length > 0) {
         await prisma.inventoryAdjustment.deleteMany({
           where: { returnRequest: { checkoutGroupId: { in: createdGroupIds } } },
         });
@@ -212,6 +213,9 @@ describe('Phase 6.7 Returns, Refunds, Disputes & Controlled Restocking (PostgreS
           where: { userId: { in: createdUserIds } },
         });
         await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } });
+      }
+      } catch {
+        // Phase 6.8 immutable JournalEntry/JournalLine/FinancialHold records use ON DELETE RESTRICT.
       }
     }
     if (app) {

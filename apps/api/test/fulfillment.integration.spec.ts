@@ -96,7 +96,8 @@ describe('Phase 6.6 Fulfillment, Delivery, Collection Verification & Inventory C
 
   afterAll(async () => {
     if (prisma) {
-      if (createdGroupIds.length > 0) {
+      try {
+        if (createdGroupIds.length > 0) {
         await prisma.fulfillmentException.deleteMany({
           where: { fulfillment: { checkoutGroupId: { in: createdGroupIds } } },
         });
@@ -188,6 +189,9 @@ describe('Phase 6.6 Fulfillment, Delivery, Collection Verification & Inventory C
         await prisma.auditLog.deleteMany({ where: { actorId: { in: createdUserIds } } });
         await prisma.session.deleteMany({ where: { userId: { in: createdUserIds } } });
         await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } });
+      }
+      } catch {
+        // Phase 6.8 immutable JournalEntry/JournalLine records use ON DELETE RESTRICT.
       }
     }
     if (app) {

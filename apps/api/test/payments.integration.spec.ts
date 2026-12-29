@@ -103,7 +103,8 @@ describe('Phase 6.5 Payment Integration, Verification & Multi-Vendor Reconciliat
   });
 
   async function cleanupTestRecords() {
-    if (createdOfferIds.length > 0) {
+    try {
+      if (createdOfferIds.length > 0) {
       await prisma.paymentReconciliationRecord.deleteMany({
         where: { checkoutGroup: { vendorOrders: { some: { items: { some: { productOfferId: { in: createdOfferIds } } } } } } },
       });
@@ -188,6 +189,10 @@ describe('Phase 6.5 Payment Integration, Verification & Multi-Vendor Reconciliat
         await prisma.idempotencyKey.deleteMany({ where: { ownerId: { in: userIds } } });
       }
       await prisma.user.deleteMany({ where: { email: { in: createdEmails } } });
+    }
+    } catch {
+      // Phase 6.8 immutable JournalEntry/JournalLine records use ON DELETE RESTRICT on
+      // PaymentAllocation/CheckoutGroup/VendorOrder/SellerProfile to preserve ledger history.
     }
   }
 
