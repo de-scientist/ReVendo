@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import {
   CheckoutGroupStatus,
   InventoryReservationStatus,
@@ -10,6 +10,7 @@ import {
   Prisma,
   VendorOrderStatus,
 } from '@prisma/client';
+import { FinancialPostingService } from '../finance/financial-posting.service';
 
 export interface AllocationOutcome {
   allocated: boolean;
@@ -20,6 +21,9 @@ export interface AllocationOutcome {
 
 @Injectable()
 export class PaymentAllocationService {
+  constructor(
+    @Optional() private readonly financialPosting?: FinancialPostingService,
+  ) {}
   /**
    * Atomically allocate verified payment funds across all VendorOrders in a CheckoutGroup,
    * transition orders to PAID, and commit ACTIVE InventoryReservations to COMMITTED.
@@ -381,6 +385,18 @@ export class PaymentAllocationService {
         },
       },
     });
+
+    if (this.financialPosting) {
+      await this.financialPosting.recordVerifiedPaymentCapture(tx, {
+        paymentIntentId: intent.id,
+        checkoutGroupId: group.id,
+        verifiedAmountMinor: params.verifiedAmountMinor,
+        currency: intent.currency,
+        providerTransactionRef: params.providerTransactionRef ?? null,
+        actorType: params.actorType,
+        actorUserId: params.actorUserId ?? null,
+      });
+    }
 
     return {
       allocated: true,

@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { AuthorizationModule } from '../authorization/authorization.module';
 import { DatabaseModule } from '../database/database.module';
+import { FinancialLedgerModule } from '../finance/financial-ledger.module';
 import { ManualBankTransferVerificationAdapter } from './adapters/bank-transfer-verification.adapter';
 import { MpesaDarajaSandboxProvider } from './adapters/mpesa-daraja-sandbox.provider';
 import { MpesaPaybillReconciliationAdapter } from './adapters/paybill-reconciliation.adapter';
@@ -16,7 +17,7 @@ import { PaymentsController } from './payments.controller';
 import { PaymentsService } from './payments.service';
 
 @Module({
-  imports: [DatabaseModule, AuthModule, AuthorizationModule],
+  imports: [DatabaseModule, AuthModule, AuthorizationModule, FinancialLedgerModule],
   controllers: [PaymentsController, PaymentWebhooksController, AdminPaymentsController],
   providers: [
     PaymentConfigService,

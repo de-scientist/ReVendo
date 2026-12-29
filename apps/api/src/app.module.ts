@@ -13,6 +13,7 @@ import { AppConfigModule } from './config/app-config.module';
 import { DatabaseModule } from './database/database.module';
 import { DisputesModule } from './disputes/disputes.module';
 import { EmailModule } from './email/email.module';
+import { FinancialLedgerModule } from './finance/financial-ledger.module';
 import { FulfillmentModule } from './fulfillment/fulfillment.module';
 import { HealthModule } from './health/health.module';
 import { IdentityModule } from './identity/identity.module';
@@ -57,6 +58,7 @@ import { VendorsModule } from './vendors/vendors.module';
     ReturnsModule,
     RefundsModule,
     DisputesModule,
+    FinancialLedgerModule,
     AuditModule,
   ],
   providers: [

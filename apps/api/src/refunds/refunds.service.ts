@@ -5,6 +5,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
   PaymentAllocationStatus,
@@ -18,6 +19,7 @@ import {
 } from '@prisma/client';
 import type { RefundDetail, RefundListResponse } from '@revendo/contracts';
 import { PrismaService } from '../database/prisma.service';
+import { RefundAccountingService } from '../finance/refund-accounting.service';
 import { SimulationRefundAdapter } from './refund-execution.adapter';
 import {
   ApproveRefundDto,
@@ -39,6 +41,7 @@ export class RefundsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly simulationAdapter: SimulationRefundAdapter,
+    @Optional() private readonly refundAccounting?: RefundAccountingService,
   ) {}
 
   private generateRef(prefix: string): string {
@@ -465,6 +468,18 @@ export class RefundsService {
         },
       });
 
+      if (this.refundAccounting) {
+        await this.refundAccounting.recordRefundAuthorized(tx, {
+          refundId: existing.id,
+          vendorOrderId: existing.vendorOrderId,
+          sellerProfileId: existing.sellerProfileId,
+          authorizedAmountMinor: existing.totalAmountMinor,
+          currency: existing.currency,
+          actorUserId: adminUserId,
+          authorizationRef: authRef,
+        });
+      }
+
       return toRefundDetail(updated, this.simulationAdapter.isLiveExecutionEnabled());
     });
   }
@@ -616,6 +631,15 @@ export class RefundsService {
           include: REFUND_FULL_INCLUDE,
         });
 
+        if (this.refundAccounting) {
+          await this.refundAccounting.recordVerifiedRefundSucceeded(tx, {
+            refundId: updated.id,
+            actorUserId: adminUserId,
+            actorRole: 'SIMULATION',
+            providerTransactionRef: result.providerTransactionRef,
+          });
+        }
+
         return toRefundDetail(updated, this.simulationAdapter.isLiveExecutionEnabled());
       }
 
@@ -656,6 +680,15 @@ export class RefundsService {
           },
           include: REFUND_FULL_INCLUDE,
         });
+
+        if (this.refundAccounting) {
+          await this.refundAccounting.recordVerifiedRefundSucceeded(tx, {
+            refundId: updated.id,
+            actorUserId: adminUserId,
+            actorRole: 'SIMULATION',
+            providerTransactionRef: result.providerTransactionRef,
+          });
+        }
 
         return toRefundDetail(updated, this.simulationAdapter.isLiveExecutionEnabled());
       }
@@ -831,6 +864,18 @@ export class RefundsService {
           include: REFUND_FULL_INCLUDE,
         });
 
+        if (this.refundAccounting) {
+          await this.refundAccounting.recordRefundDiscrepancy(tx, {
+            refundId: refund.id,
+            expectedAmountMinor: attempt.amountMinor,
+            observedAmountMinor,
+            currency: dto.currency,
+            discrepancyCode: issueType,
+            summary: `Refund callback discrepancy: ${issueType}`,
+            evidenceRef: dto.providerEventId,
+          });
+        }
+
         return {
           deduplicated: false,
           refund: toRefundDetail(updated, this.simulationAdapter.isLiveExecutionEnabled()),
@@ -877,6 +922,15 @@ export class RefundsService {
         },
         include: REFUND_FULL_INCLUDE,
       });
+
+      if (this.refundAccounting && targetStatus === RefundStatus.SUCCEEDED) {
+        await this.refundAccounting.recordVerifiedRefundSucceeded(tx, {
+          refundId: updated.id,
+          actorUserId: adminUserId,
+          actorRole: 'PROVIDER_CALLBACK',
+          providerTransactionRef: dto.providerTransactionRef ?? attempt.providerTransactionRef,
+        });
+      }
 
       return {
         deduplicated: false,

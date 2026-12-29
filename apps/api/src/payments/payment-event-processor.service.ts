@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import {
   PaymentAllocationStatus,
   PaymentAttemptStatus,
@@ -13,6 +13,7 @@ import {
   Prisma,
 } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
+import { FinancialPostingService } from '../finance/financial-posting.service';
 import type {
   NormalizedProviderEvent,
   PaymentProviderAdapter,
@@ -37,6 +38,7 @@ export class PaymentEventProcessorService {
     private readonly simulationProvider: SimulationPaymentProvider,
     private readonly darajaSandboxProvider: MpesaDarajaSandboxProvider,
     private readonly allocationService: PaymentAllocationService,
+    @Optional() private readonly financialPosting?: FinancialPostingService,
   ) {}
 
   private getAdapter(provider: PaymentProvider): PaymentProviderAdapter {
@@ -309,6 +311,19 @@ export class PaymentEventProcessorService {
               },
             },
           });
+
+          if (this.financialPosting) {
+            await this.financialPosting.recordPaymentReversal(tx, {
+              paymentIntentId: intent.id,
+              currency: event.currency ?? 'KES',
+              expectedAmountMinor: intent.amountMinor,
+              observedAmountMinor: event.amountMinor ?? null,
+              providerTransactionRef: event.providerTransactionRef ?? null,
+              actorUserId: options?.actorUserId ?? null,
+              actorRole: 'PROVIDER_WEBHOOK',
+            });
+          }
+
           return {
             paymentEventId: persistedEventId,
             duplicate: false,
