@@ -23,6 +23,54 @@ export const CartItemAvailabilityStatusSchema = z.enum([
 ]);
 export type CartItemAvailabilityStatus = z.infer<typeof CartItemAvailabilityStatusSchema>;
 
+export const CartItemValidationStatusSchema = z.enum([
+  'VALID',
+  'PRICE_CHANGED',
+  'INSUFFICIENT_STOCK',
+  'OUT_OF_STOCK',
+  'OFFER_UNAVAILABLE',
+  'PRODUCT_UNAVAILABLE',
+  'VENDOR_UNAVAILABLE',
+  'SHOP_UNAVAILABLE',
+  'CART_EXPIRED',
+]);
+export type CartItemValidationStatus = z.infer<typeof CartItemValidationStatusSchema>;
+
+export const CartValidationIssueCodeSchema = z.enum([
+  'PRICE_INCREASED',
+  'PRICE_DECREASED',
+  'INSUFFICIENT_STOCK',
+  'OUT_OF_STOCK',
+  'OFFER_INACTIVE',
+  'PRODUCT_INACTIVE',
+  'BRAND_INACTIVE',
+  'CATEGORY_INACTIVE',
+  'SHOP_UNAVAILABLE',
+  'VENDOR_UNAVAILABLE',
+  'VENDOR_ACCOUNT_INACTIVE',
+  'CART_EXPIRED',
+]);
+export type CartValidationIssueCode = z.infer<typeof CartValidationIssueCodeSchema>;
+
+export const PriceChangeDirectionSchema = z.enum(['INCREASED', 'DECREASED']);
+export type PriceChangeDirection = z.infer<typeof PriceChangeDirectionSchema>;
+
+export const CartItemActionRequiredSchema = z.enum([
+  'NONE',
+  'ACKNOWLEDGE_PRICE',
+  'REDUCE_QUANTITY',
+  'REMOVE_ITEM',
+]);
+export type CartItemActionRequired = z.infer<typeof CartItemActionRequiredSchema>;
+
+export const CartValidationIssueSchema = z
+  .object({
+    code: CartValidationIssueCodeSchema,
+    message: z.string().min(1),
+  })
+  .strict();
+export type CartValidationIssue = z.infer<typeof CartValidationIssueSchema>;
+
 export const CartItemQuantitySchema = z
   .number()
   .int('Quantity must be a whole integer')
@@ -50,6 +98,15 @@ export const UpdateCartItemRequestSchema = z
   })
   .strict();
 export type UpdateCartItemRequest = z.infer<typeof UpdateCartItemRequestSchema>;
+
+export const AcknowledgeCartItemPriceRequestSchema = z
+  .object({
+    expectedUnitPriceMinor: MinorUnitsSchema.optional(),
+  })
+  .strict();
+export type AcknowledgeCartItemPriceRequest = z.infer<
+  typeof AcknowledgeCartItemPriceRequestSchema
+>;
 
 export const CartItemBrandSchema = z
   .object({
@@ -85,10 +142,23 @@ export const CartItemResponseSchema = z
     productOfferId: z.string(),
     quantity: CartItemQuantitySchema,
     unitPriceMinor: MinorUnitsSchema,
+    observedUnitPriceMinor: MinorUnitsSchema,
+    currentUnitPriceMinor: MinorUnitsSchema,
+    priceChanged: z.boolean(),
+    previousUnitPriceMinor: MinorUnitsSchema.nullable(),
+    priceChangeDirection: PriceChangeDirectionSchema.nullable(),
+    requiresPriceAcknowledgement: z.boolean(),
+    priceObservedAt: z.string().datetime({ offset: true }).nullable(),
+    priceAcknowledgedAt: z.string().datetime({ offset: true }).nullable(),
     lineSubtotalMinor: MinorUnitsSchema,
     currency: CurrencySchema,
     availabilityStatus: CartItemAvailabilityStatusSchema,
+    validationStatus: CartItemValidationStatusSchema,
+    issueCodes: z.array(CartValidationIssueCodeSchema),
+    issues: z.array(CartValidationIssueSchema),
     isAvailable: z.boolean(),
+    isEligibleForCheckout: z.boolean(),
+    actionRequired: CartItemActionRequiredSchema,
     unavailableReason: z.string().nullable(),
     availableStock: z.number().int().min(0),
     condition: ProductOfferConditionSchema,
@@ -115,8 +185,15 @@ export const CartResponseSchema = z
     currency: CurrencySchema,
     itemCount: z.number().int().min(0),
     totalQuantity: z.number().int().min(0),
+    eligibleItemCount: z.number().int().min(0),
+    excludedItemCount: z.number().int().min(0),
+    actionRequiredItemCount: z.number().int().min(0),
     merchandiseSubtotalMinor: MinorUnitsSchema,
+    eligibleMerchandiseSubtotalMinor: MinorUnitsSchema,
     requiresAttention: z.boolean(),
+    requiresBuyerAction: z.boolean(),
+    isCartValid: z.boolean(),
+    validatedAt: z.string().datetime({ offset: true }),
     pricingDisclaimer: z.string().min(1),
     expiresAt: z.string().datetime({ offset: true }),
     createdAt: z.string().datetime({ offset: true }),
@@ -125,3 +202,9 @@ export const CartResponseSchema = z
   })
   .strict();
 export type CartResponse = z.infer<typeof CartResponseSchema>;
+
+export const CartValidationResponseSchema = CartResponseSchema;
+export type CartValidationResponse = CartResponse;
+
+export const AcknowledgeCartItemPriceResponseSchema = CartResponseSchema;
+export type AcknowledgeCartItemPriceResponse = CartResponse;

@@ -606,14 +606,17 @@ model Cart {
 }
 
 model CartItem {
-  id             String       @id @default(cuid()) @db.VarChar(30)
-  cartId         String       @db.VarChar(30)
-  cart           Cart         @relation(fields: [cartId], references: [id], onDelete: Cascade)
-  productOfferId String       @db.VarChar(30)
-  productOffer   ProductOffer @relation(fields: [productOfferId], references: [id], onDelete: Restrict)
-  quantity       Int
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
+  id                     String       @id @default(cuid()) @db.VarChar(30)
+  cartId                 String       @db.VarChar(30)
+  cart                   Cart         @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  productOfferId         String       @db.VarChar(30)
+  productOffer           ProductOffer @relation(fields: [productOfferId], references: [id], onDelete: Restrict)
+  quantity               Int
+  observedUnitPriceMinor BigInt?
+  priceObservedAt        DateTime?
+  priceAcknowledgedAt    DateTime?
+  createdAt              DateTime     @default(now())
+  updatedAt              DateTime     @updatedAt
 
   @@unique([cartId, productOfferId])
   @@index([productOfferId])
