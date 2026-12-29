@@ -775,3 +775,4 @@ export * from './fulfillment';
 export * from './returns';
 export * from './refunds';
 export * from './disputes';
+export * from './finance';

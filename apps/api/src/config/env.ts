@@ -84,6 +84,12 @@ const EnvSchema = z
     REFUND_ENVIRONMENT: z.enum(['simulation', 'disabled']).default('simulation'),
     // Provisional unapproved default pending JB Mercantile owner decision.
     RETURN_DEFAULT_WINDOW_DAYS: z.coerce.number().int().min(1).max(365).default(7),
+
+    // Phase 6.8: Financial Ledger & Settlement (live payout execution is strictly disabled)
+    PAYOUTS_LIVE_ENABLED: BoolString.default(false),
+    PAYOUT_ENVIRONMENT: z.enum(['simulation', 'disabled']).default('simulation'),
+    // Provisional unapproved hold hours (null/0 means unapproved; configurable via SystemSetting)
+    SETTLEMENT_DEFAULT_HOLD_HOURS: z.coerce.number().int().min(0).max(720).default(0),
   })
   .superRefine((env, ctx) => {
     if (env.REFUNDS_LIVE_ENABLED) {
@@ -91,6 +97,13 @@ const EnvSchema = z
         code: 'custom',
         message: 'REFUNDS_LIVE_ENABLED=true is blocked in Phase 6.7; real-money refund execution is disabled.',
         path: ['REFUNDS_LIVE_ENABLED'],
+      });
+    }
+    if (env.PAYOUTS_LIVE_ENABLED) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'PAYOUTS_LIVE_ENABLED=true is blocked in Phase 6.8; real-money payout execution is disabled.',
+        path: ['PAYOUTS_LIVE_ENABLED'],
       });
     }
     if (!/^postgres(ql)?:\/\//i.test(env.DATABASE_URL)) {
