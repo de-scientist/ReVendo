@@ -153,6 +153,13 @@ enum MediaModerationStatus {
   REMOVED
 }
 
+enum CartStatus {
+  ACTIVE
+  ABANDONED
+  EXPIRED
+  CONVERTED
+}
+
 model User {
   id              String     @id @default(cuid()) @db.VarChar(30)
   email           String     @unique @db.VarChar(255)
@@ -180,6 +187,7 @@ model User {
   sessions                  Session[]
   accountTokens             AccountToken[]
   auditLogs                 AuditLog[]          @relation("AuditActor")
+  carts                     Cart[]
 
   @@index([role, createdAt])
   @@index([status, createdAt])
@@ -414,6 +422,7 @@ model ProductOffer {
   updatedAt               DateTime              @updatedAt
 
   media                   ProductOfferMedia[]
+  cartItems               CartItem[]
 
   @@unique([sellerProfileId, vendorSku])
   @@index([shopId, productId, condition])
@@ -578,4 +587,34 @@ model ProductOfferMedia {
   @@unique([offerId, mediaAssetId])
   @@unique([offerId, sortOrder])
   @@index([mediaAssetId])
+}
+
+model Cart {
+  id        String     @id @default(cuid()) @db.VarChar(30)
+  userId    String     @db.VarChar(30)
+  user      User       @relation(fields: [userId], references: [id], onDelete: Restrict)
+  currency  String     @default("KES") @db.VarChar(3)
+  status    CartStatus @default(ACTIVE)
+  expiresAt DateTime
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  items     CartItem[]
+
+  @@index([userId, status])
+  @@index([status, expiresAt])
+}
+
+model CartItem {
+  id             String       @id @default(cuid()) @db.VarChar(30)
+  cartId         String       @db.VarChar(30)
+  cart           Cart         @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  productOfferId String       @db.VarChar(30)
+  productOffer   ProductOffer @relation(fields: [productOfferId], references: [id], onDelete: Restrict)
+  quantity       Int
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([cartId, productOfferId])
+  @@index([productOfferId])
 }
