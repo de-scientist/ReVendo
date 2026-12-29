@@ -7,6 +7,8 @@ import { AuthModule } from './auth/auth.module';
 import { AuthorizationModule } from './authorization/authorization.module';
 import { CartModule } from './cart/cart.module';
 import { CatalogueModule } from './catalogue/catalogue.module';
+import { CheckoutModule } from './checkout/checkout.module';
+import { CommissionModule } from './commission/commission.module';
 import { AppConfigModule } from './config/app-config.module';
 import { DatabaseModule } from './database/database.module';
 import { EmailModule } from './email/email.module';
@@ -39,6 +41,8 @@ import { VendorsModule } from './vendors/vendors.module';
     CatalogueModule,
     OffersModule,
     CartModule,
+    CommissionModule,
+    CheckoutModule,
     AuditModule,
   ],
   providers: [

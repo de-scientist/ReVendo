@@ -22,7 +22,7 @@ export function configureHttpApp(app: INestApplication, env: AppEnv): void {
     origin: resolveCorsOrigins(env),
     credentials: true,
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'X-CSRF-Token', 'X-Upload-Token'],
+    allowedHeaders: ['Content-Type', 'X-CSRF-Token', 'X-Upload-Token', 'Idempotency-Key'],
   });
   app.useGlobalPipes(
     new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }),
