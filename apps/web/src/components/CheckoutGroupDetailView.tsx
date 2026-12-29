@@ -17,6 +17,7 @@ import {
 } from '../lib/orders-api';
 import { ConfirmDialog } from './ui/ConfirmDialog';
 import { BuyerFulfillmentPanel } from './BuyerFulfillmentPanel';
+import { BuyerReturnDisputePanel } from './BuyerReturnDisputePanel';
 import { CheckoutGroupPaymentPanel } from './CheckoutGroupPaymentPanel';
 import { ErrorState } from './ui/States';
 import { Badge, type BadgeTone } from './ui/StatusBadge';
@@ -284,6 +285,12 @@ export function CheckoutGroupDetailView({
                         setGroup(refreshed);
                       }}
                     />
+                  )}
+                  {(vo.status === 'PAID' ||
+                    vo.status === 'PROCESSING' ||
+                    vo.status === 'COMPLETED' ||
+                    vo.status === 'DISPUTED') && (
+                    <BuyerReturnDisputePanel vendorOrderId={vo.id} />
                   )}
                 </article>
               );

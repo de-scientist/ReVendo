@@ -22,6 +22,7 @@ export default async function VendorLayout({ children }: { children: ReactNode }
           { href: '/vendor/shop', label: 'My Shop' },
           { href: '/vendor/products', label: 'Products & Offers' },
           { href: '/vendor/orders', label: 'Orders' },
+          { href: '/vendor/returns', label: 'Returns & Disputes' },
           { href: '/vendor/media', label: 'Media Library' },
         ]
       : []),
