@@ -760,6 +760,66 @@ import { PublicShopOfferItemSchema } from './offers';
 export const PublicShopProductsResponseSchema = paginatedResponse(PublicShopOfferItemSchema);
 export type PublicShopProductsResponse = z.infer<typeof PublicShopProductsResponseSchema>;
 
+// ---------------------------------------------------------------- admin vendors & audit (Phase 4)
+export const AdminListVendorsQuerySchema = PaginationInputSchema.extend({
+  status: SellerStatusSchema.optional(),
+  search: z.string().trim().min(1).max(100).optional(),
+}).strict();
+export type AdminListVendorsQuery = z.infer<typeof AdminListVendorsQuerySchema>;
+
+export const AdminVendorShopPreviewSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  slug: z.string().min(1),
+  status: ShopStatusSchema,
+});
+export type AdminVendorShopPreview = z.infer<typeof AdminVendorShopPreviewSchema>;
+
+export const AdminVendorUserPreviewSchema = z.object({
+  id: z.string().min(1),
+  email: EmailSchema,
+  displayName: z.string().min(1),
+});
+export type AdminVendorUserPreview = z.infer<typeof AdminVendorUserPreviewSchema>;
+
+export const AdminVendorItemSchema = SellerProfileSummarySchema.extend({
+  user: AdminVendorUserPreviewSchema,
+  shop: AdminVendorShopPreviewSchema.nullable(),
+  offerCount: z.number().int().min(0),
+});
+export type AdminVendorItem = z.infer<typeof AdminVendorItemSchema>;
+
+export const AdminVendorListResponseSchema = paginatedResponse(AdminVendorItemSchema);
+export type AdminVendorListResponse = z.infer<typeof AdminVendorListResponseSchema>;
+
+export const AdminVendorDetailResponseSchema = AdminVendorItemSchema.extend({
+  application: VendorApplicationResponseSchema.nullable(),
+});
+export type AdminVendorDetailResponse = z.infer<typeof AdminVendorDetailResponseSchema>;
+
+export const AdminListAuditLogsQuerySchema = PaginationInputSchema.extend({
+  entityType: z.string().trim().min(1).max(100).optional(),
+  action: z.string().trim().min(1).max(100).optional(),
+  actorId: z.string().trim().min(1).max(30).optional(),
+}).strict();
+export type AdminListAuditLogsQuery = z.infer<typeof AdminListAuditLogsQuerySchema>;
+
+export const AdminAuditLogItemSchema = z.object({
+  id: z.string().min(1),
+  actorId: z.string().nullable(),
+  actorEmail: z.string().nullable(),
+  actorName: z.string().nullable(),
+  action: z.string().min(1),
+  entityType: z.string().min(1),
+  entityId: z.string().min(1),
+  summary: z.record(z.string(), z.unknown()).nullable(),
+  createdAt: z.string().datetime({ offset: true }),
+});
+export type AdminAuditLogItem = z.infer<typeof AdminAuditLogItemSchema>;
+
+export const AdminAuditLogListResponseSchema = paginatedResponse(AdminAuditLogItemSchema);
+export type AdminAuditLogListResponse = z.infer<typeof AdminAuditLogListResponseSchema>;
+
 export * from './catalogue';
 export * from './offers';
 export * from './media';

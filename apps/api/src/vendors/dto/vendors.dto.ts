@@ -12,7 +12,7 @@ import {
   MinLength,
   ValidateNested,
 } from 'class-validator';
-import { VendorApplicationStatus } from '@prisma/client';
+import { SellerStatus, VendorApplicationStatus } from '@prisma/client';
 
 const trimString = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
@@ -200,4 +200,30 @@ export class AdminListVendorApplicationsQueryDto {
   @IsOptional()
   @IsEnum(VendorApplicationStatus)
   status?: VendorApplicationStatus;
+}
+
+export class AdminListVendorsQueryDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  pageSize?: number;
+
+  @IsOptional()
+  @IsEnum(SellerStatus)
+  status?: SellerStatus;
+
+  @IsOptional()
+  @Transform(trimString)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(100)
+  search?: string;
 }

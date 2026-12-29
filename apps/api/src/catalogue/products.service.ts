@@ -259,6 +259,58 @@ export class ProductsService {
     };
   }
 
+  async listPublishedProductsForVendor(queryInput: unknown): Promise<AdminProductListResponse> {
+    const parsed = AdminListProductsQuerySchema.safeParse(queryInput ?? {});
+    if (!parsed.success) {
+      throw new BadRequestException(
+        parsed.error.issues[0]?.message ?? 'Invalid product query parameters',
+      );
+    }
+
+    const { page, pageSize, categoryId, brandId, search, sort } = parsed.data;
+    const where: Prisma.ProductWhereInput = {
+      status: ProductStatus.ACTIVE,
+      brand: { status: BrandStatus.ACTIVE },
+      category: { status: CategoryStatus.ACTIVE },
+    };
+    if (categoryId !== undefined) where.categoryId = categoryId;
+    if (brandId !== undefined) where.brandId = brandId;
+    if (search) {
+      where.OR = [
+        { name: { contains: search, mode: 'insensitive' } },
+        { model: { contains: search, mode: 'insensitive' } },
+        { manufacturerPartNumber: { contains: search, mode: 'insensitive' } },
+        { gtin: { contains: search, mode: 'insensitive' } },
+        { brand: { name: { contains: search, mode: 'insensitive' } } },
+      ];
+    }
+
+    const orderBy: Prisma.ProductOrderByWithRelationInput[] =
+      sort === 'name_asc'
+        ? [{ name: 'asc' }, { id: 'asc' }]
+        : sort === 'name_desc'
+          ? [{ name: 'desc' }, { id: 'asc' }]
+          : [{ createdAt: 'desc' }, { id: 'asc' }];
+
+    const [total, items] = await Promise.all([
+      this.prisma.product.count({ where }),
+      this.prisma.product.findMany({
+        where,
+        orderBy,
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        select: PRODUCT_SELECT,
+      }),
+    ]);
+
+    return {
+      data: items.map((p) => this.toResponse(p)),
+      page,
+      pageSize,
+      total,
+    };
+  }
+
   async getProductAdmin(productId: string): Promise<ProductResponse> {
     const product = await this.prisma.product.findUnique({
       where: { id: productId },

@@ -15,7 +15,10 @@ import {
 } from '@prisma/client';
 import {
   AdminListVendorApplicationsQuerySchema,
+  AdminListVendorsQuerySchema,
   AdminVendorApplicationListResponse,
+  AdminVendorDetailResponse,
+  AdminVendorListResponse,
   CreateVendorApplicationRequestSchema,
   ReinstateVendorRequestSchema,
   RejectVendorApplicationRequestSchema,
@@ -31,6 +34,7 @@ import type { RequestMetadata } from '../auth/auth.service';
 import { PrismaService } from '../database/prisma.service';
 import {
   AdminListVendorApplicationsQueryDto,
+  AdminListVendorsQueryDto,
   CreateVendorApplicationDto,
   ReinstateVendorDto,
   RejectVendorApplicationDto,
@@ -536,6 +540,113 @@ export class VendorsService {
       throw new NotFoundException('Vendor application not found');
     }
     return this.toResponse(application);
+  }
+
+  async listVendorsAdmin(query: AdminListVendorsQueryDto): Promise<AdminVendorListResponse> {
+    const parsed = AdminListVendorsQuerySchema.safeParse({
+      page: query.page,
+      pageSize: query.pageSize,
+      status: query.status,
+      search: query.search,
+    });
+    if (!parsed.success) {
+      throw new BadRequestException(parsed.error.issues[0]?.message ?? 'Invalid query parameters');
+    }
+
+    const { page, pageSize, status, search } = parsed.data;
+    const where: Prisma.SellerProfileWhereInput = {
+      ...(status ? { status } : {}),
+      ...(search
+        ? {
+            OR: [
+              { shopName: { contains: search, mode: 'insensitive' } },
+              { user: { email: { contains: search, mode: 'insensitive' } } },
+              { user: { displayName: { contains: search, mode: 'insensitive' } } },
+            ],
+          }
+        : {}),
+    };
+
+    const [total, records] = await this.prisma.$transaction([
+      this.prisma.sellerProfile.count({ where }),
+      this.prisma.sellerProfile.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        select: {
+          id: true,
+          userId: true,
+          shopName: true,
+          bio: true,
+          status: true,
+          createdAt: true,
+          updatedAt: true,
+          user: { select: { id: true, email: true, displayName: true } },
+          shop: { select: { id: true, name: true, slug: true, status: true } },
+          _count: { select: { offers: true } },
+        },
+      }),
+    ]);
+
+    return {
+      data: records.map((r) => ({
+        id: r.id,
+        userId: r.userId,
+        shopName: r.shopName,
+        bio: r.bio,
+        status: r.status,
+        createdAt: r.createdAt.toISOString(),
+        updatedAt: r.updatedAt.toISOString(),
+        user: r.user,
+        shop: r.shop,
+        offerCount: r._count.offers,
+      })),
+      page,
+      pageSize,
+      total,
+    };
+  }
+
+  async getVendorAdmin(vendorId: string): Promise<AdminVendorDetailResponse> {
+    const id = this.validateId(vendorId, 'Vendor');
+    const seller = await this.prisma.sellerProfile.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        userId: true,
+        shopName: true,
+        bio: true,
+        status: true,
+        createdAt: true,
+        updatedAt: true,
+        user: { select: { id: true, email: true, displayName: true } },
+        shop: { select: { id: true, name: true, slug: true, status: true } },
+        _count: { select: { offers: true } },
+      },
+    });
+    if (!seller) {
+      throw new NotFoundException('Vendor not found');
+    }
+
+    const application = await this.prisma.vendorApplication.findUnique({
+      where: { userId: seller.userId },
+      select: VENDOR_APPLICATION_SELECT,
+    });
+
+    return {
+      id: seller.id,
+      userId: seller.userId,
+      shopName: seller.shopName,
+      bio: seller.bio,
+      status: seller.status,
+      createdAt: seller.createdAt.toISOString(),
+      updatedAt: seller.updatedAt.toISOString(),
+      user: seller.user,
+      shop: seller.shop,
+      offerCount: seller._count.offers,
+      application: application ? this.toResponse(application) : null,
+    };
   }
 
   async approveApplicationAdmin(

@@ -13,6 +13,8 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import type {
   AdminVendorApplicationListResponse,
+  AdminVendorDetailResponse,
+  AdminVendorListResponse,
   SellerProfileSummary,
   VendorApplicationResponse,
 } from '@revendo/contracts';
@@ -26,6 +28,7 @@ import { CapabilitiesGuard } from '../authorization/capabilities.guard';
 import { CurrentAuth } from '../authorization/current-auth.decorator';
 import {
   AdminListVendorApplicationsQueryDto,
+  AdminListVendorsQueryDto,
   ReinstateVendorDto,
   RejectVendorApplicationDto,
   SuspendVendorDto,
@@ -37,6 +40,12 @@ import { VendorsService } from './vendors.service';
 @RequireCapabilities('ADMIN')
 export class AdminVendorsController {
   constructor(private readonly vendorsService: VendorsService) {}
+
+  @Get()
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  listVendors(@Query() query: AdminListVendorsQueryDto): Promise<AdminVendorListResponse> {
+    return this.vendorsService.listVendorsAdmin(query);
+  }
 
   @Get('applications')
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
@@ -52,6 +61,12 @@ export class AdminVendorsController {
     @Param('applicationId') applicationId: string,
   ): Promise<VendorApplicationResponse> {
     return this.vendorsService.getApplicationAdmin(applicationId);
+  }
+
+  @Get(':vendorId')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  getVendor(@Param('vendorId') vendorId: string): Promise<AdminVendorDetailResponse> {
+    return this.vendorsService.getVendorAdmin(vendorId);
   }
 
   @Post('applications/:applicationId/approve')

@@ -2,6 +2,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { AccountModule } from './account/account.module';
+import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { AuthorizationModule } from './authorization/authorization.module';
 import { CatalogueModule } from './catalogue/catalogue.module';
@@ -36,6 +37,7 @@ import { VendorsModule } from './vendors/vendors.module';
     ShopsModule,
     CatalogueModule,
     OffersModule,
+    AuditModule,
   ],
   providers: [
     {

@@ -125,6 +125,17 @@ export const AdminListMediaQuerySchema = z
   .strict();
 export type AdminListMediaQuery = z.infer<typeof AdminListMediaQuerySchema>;
 
+export const OwnListMediaQuerySchema = z
+  .object({
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(20),
+    purpose: MediaPurposeSchema.optional(),
+    lifecycleStatus: MediaLifecycleStatusSchema.optional(),
+    moderationStatus: MediaModerationStatusSchema.optional(),
+  })
+  .strict();
+export type OwnListMediaQuery = z.infer<typeof OwnListMediaQuerySchema>;
+
 export const AdminMediaModerationReasonSchema = z
   .object({
     reason: z
@@ -223,6 +234,14 @@ export const AdminMediaListResponseSchema = z.object({
   total: z.number().int().min(0),
 });
 export type AdminMediaListResponse = z.infer<typeof AdminMediaListResponseSchema>;
+
+export const MediaListResponseSchema = z.object({
+  data: z.array(MediaAssetResponseSchema),
+  page: z.number().int().min(1),
+  pageSize: z.number().int().min(1),
+  total: z.number().int().min(0),
+});
+export type MediaListResponse = z.infer<typeof MediaListResponseSchema>;
 
 export const UploadAuthorizationInstructionSchema = z.object({
   method: z.enum(['PUT', 'POST']),

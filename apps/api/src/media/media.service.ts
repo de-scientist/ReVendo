@@ -32,6 +32,8 @@ import {
   MediaAssetResponse,
   MediaCleanupResponse,
   MediaDeleteResponse,
+  MediaListResponse,
+  OwnListMediaQuerySchema,
   RequestUploadAuthorizationSchema,
   UploadAuthorizationResponse,
 } from '@revendo/contracts';
@@ -444,6 +446,42 @@ export class MediaService {
     });
 
     return this.toMediaAssetResponse(updated);
+  }
+
+  async listMediaOwn(
+    auth: AuthenticatedContext,
+    query: unknown,
+  ): Promise<MediaListResponse> {
+    const parsed = OwnListMediaQuerySchema.safeParse(query ?? {});
+    if (!parsed.success) {
+      throw new BadRequestException(parsed.error.issues[0]?.message ?? 'Invalid media query');
+    }
+
+    const { page, pageSize, purpose, lifecycleStatus, moderationStatus } = parsed.data;
+    const where: Prisma.MediaAssetWhereInput = {
+      ownerUserId: auth.user.id,
+      ...(purpose ? { purpose } : {}),
+      ...(lifecycleStatus ? { lifecycleStatus } : { lifecycleStatus: { not: 'DELETED' } }),
+      ...(moderationStatus ? { moderationStatus } : {}),
+    };
+
+    const [rows, total] = await Promise.all([
+      this.prisma.mediaAsset.findMany({
+        where,
+        select: MEDIA_ASSET_SELECT,
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.prisma.mediaAsset.count({ where }),
+    ]);
+
+    return {
+      data: rows.map((row) => this.toMediaAssetResponse(row)),
+      page,
+      pageSize,
+      total,
+    };
   }
 
   async getMediaAssetOwn(

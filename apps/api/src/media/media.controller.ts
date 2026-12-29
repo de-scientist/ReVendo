@@ -9,6 +9,7 @@ import {
   Param,
   Post,
   Put,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -16,6 +17,7 @@ import { Throttle } from '@nestjs/throttler';
 import type {
   MediaAssetResponse,
   MediaDeleteResponse,
+  MediaListResponse,
   UploadAuthorizationResponse,
 } from '@revendo/contracts';
 import type { Request } from 'express';
@@ -26,7 +28,11 @@ import type { AuthenticatedContext } from '../auth/session.service';
 import { RequireCapabilities } from '../authorization/capabilities.decorator';
 import { CapabilitiesGuard } from '../authorization/capabilities.guard';
 import { CurrentAuth } from '../authorization/current-auth.decorator';
-import { ConfirmMediaUploadDto, RequestUploadAuthorizationDto } from './dto/media.dto';
+import {
+  ConfirmMediaUploadDto,
+  OwnListMediaQueryDto,
+  RequestUploadAuthorizationDto,
+} from './dto/media.dto';
 import { MediaService } from './media.service';
 
 @Controller('media')
@@ -34,6 +40,15 @@ import { MediaService } from './media.service';
 @RequireCapabilities()
 export class MediaController {
   constructor(private readonly mediaService: MediaService) {}
+
+  @Get()
+  @Throttle({ default: { limit: 120, ttl: 60_000 } })
+  listOwnMedia(
+    @CurrentAuth() auth: AuthenticatedContext,
+    @Query() query: OwnListMediaQueryDto,
+  ): Promise<MediaListResponse> {
+    return this.mediaService.listMediaOwn(auth, query);
+  }
 
   @Post('upload-authorizations')
   @HttpCode(HttpStatus.CREATED)

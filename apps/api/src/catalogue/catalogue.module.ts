@@ -12,6 +12,7 @@ import { PublicBrandsController } from './public-brands.controller';
 import { PublicCategoriesController } from './public-categories.controller';
 import { PublicProductsController } from './public-products.controller';
 import { PublicProductsService } from './public-products.service';
+import { VendorCatalogueController } from './vendor-catalogue.controller';
 
 @Module({
   imports: [DatabaseModule, AuthModule, AuthorizationModule],
@@ -22,6 +23,7 @@ import { PublicProductsService } from './public-products.service';
     PublicBrandsController,
     AdminProductsController,
     PublicProductsController,
+    VendorCatalogueController,
   ],
   providers: [CategoriesService, BrandsService, ProductsService, PublicProductsService],
   exports: [CategoriesService, BrandsService, ProductsService, PublicProductsService],

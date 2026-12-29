@@ -117,6 +117,33 @@ export class ReorderEntityMediaDto {
   mediaIds!: string[];
 }
 
+export class OwnListMediaQueryDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  pageSize?: number;
+
+  @IsOptional()
+  @IsEnum(MediaPurpose)
+  purpose?: MediaPurpose;
+
+  @IsOptional()
+  @IsEnum(MediaLifecycleStatus)
+  lifecycleStatus?: MediaLifecycleStatus;
+
+  @IsOptional()
+  @IsEnum(MediaModerationStatus)
+  moderationStatus?: MediaModerationStatus;
+}
+
 export class AdminListMediaQueryDto {
   @IsOptional()
   @Type(() => Number)
