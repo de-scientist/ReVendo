@@ -42,6 +42,7 @@ export function SiteHeader({
           <Link href="/products">Catalogue</Link>
           <Link href="/shops">Shops</Link>
           <CartNavLink isAuthenticated={Boolean(user)} />
+          {user && <Link href="/orders">Orders</Link>}
           {isVendorOrBuyer && <Link href="/vendor">Vendor Portal</Link>}
           {isAdmin && <Link href="/admin">Admin Portal</Link>}
           {user ? (

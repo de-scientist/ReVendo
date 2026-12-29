@@ -17,6 +17,7 @@ import {
   listCheckoutQuotesClient,
   refreshCheckoutQuoteClient,
 } from '../lib/checkout-api';
+import { convertQuoteToOrderClient } from '../lib/orders-api';
 import { formatKes } from '../lib/format';
 import { ConfirmDialog } from './ui/ConfirmDialog';
 import { ErrorState, LoadingState } from './ui/States';
@@ -31,6 +32,7 @@ interface CheckoutPreparationViewProps {
 
 const QUOTE_STATUS_BADGES: Record<CheckoutQuoteStatus, { label: string; tone: BadgeTone }> = {
   READY: { label: 'Quote Ready', tone: 'success' },
+  CONVERTED: { label: 'Converted to Order', tone: 'info' },
   EXPIRED: { label: 'Expired', tone: 'warning' },
   INVALIDATED: { label: 'Invalidated', tone: 'danger' },
   CANCELLED: { label: 'Cancelled', tone: 'neutral' },
@@ -66,7 +68,7 @@ export function CheckoutPreparationView({
   const [quoteList, setQuoteList] = useState<CheckoutQuoteListResponse | null>(initialQuotes);
   const [activeQuote, setActiveQuote] = useState<CheckoutQuoteResponse | null>(initialQuote);
   const [loading, setLoading] = useState(false);
-  const [busyAction, setBusyAction] = useState<'prepare' | 'refresh' | 'cancel' | null>(null);
+  const [busyAction, setBusyAction] = useState<'prepare' | 'refresh' | 'cancel' | 'convert' | null>(null);
   const [error, setError] = useState<string | null>(initialError);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
@@ -149,6 +151,27 @@ export function CheckoutPreparationView({
       await refreshHistory();
     } catch (err) {
       handleApiError(err, 'Could not refresh quote. Please review your cart.');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleConvertToOrder = async () => {
+    if (!activeQuote) return;
+    setBusyAction('convert');
+    setError(null);
+    setStatusMessage(null);
+    try {
+      const createdGroup = await convertQuoteToOrderClient(
+        activeQuote.id,
+        generateIdempotencyKey(),
+      );
+      router.push(`/orders/${encodeURIComponent(createdGroup.id)}`);
+    } catch (err) {
+      handleApiError(
+        err,
+        'Could not create unpaid order from this quote. Please review quote status, prices, and stock.',
+      );
     } finally {
       setBusyAction(null);
     }
@@ -451,6 +474,19 @@ export function CheckoutPreparationView({
             </p>
 
             <div className="checkout-aside-actions">
+              {effectiveStatus === 'READY' && (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={busyAction !== null || !activeQuote.readiness.commissionReady}
+                  onClick={handleConvertToOrder}
+                >
+                  {busyAction === 'convert'
+                    ? 'Reserving Inventory...'
+                    : 'Place Unpaid Order & Reserve Inventory'}
+                </button>
+              )}
+
               {canPrepareFromCart && (
                 <button
                   type="button"
