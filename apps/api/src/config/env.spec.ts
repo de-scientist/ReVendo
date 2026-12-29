@@ -12,6 +12,7 @@ describe('loadEnv', () => {
     expect(env.PAYMENTS_LIVE_ENABLED).toBe(false);
     expect(env.PAYOUTS_ENABLED).toBe(false);
     expect(env.DARAJA_ENVIRONMENT).toBe('sandbox');
+    expect(env.INVENTORY_RESERVATION_TTL_SECONDS).toBe(900);
   });
 
   it('rejects a short session secret without leaking its value', () => {

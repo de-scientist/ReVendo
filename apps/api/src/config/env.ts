@@ -29,6 +29,8 @@ const EnvSchema = z
     SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(720).default(168),
     CART_TTL_DAYS: z.coerce.number().int().min(1).max(365).default(90),
     CHECKOUT_QUOTE_TTL_SECONDS: z.coerce.number().int().min(60).max(86400).default(900),
+    // Provisional unapproved default pending JB Mercantile owner decision (OD-05).
+    INVENTORY_RESERVATION_TTL_SECONDS: z.coerce.number().int().min(1).max(604800).default(900),
     EMAIL_VERIFICATION_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(24),
     PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().min(5).max(1440).default(30),
     LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),

@@ -169,10 +169,39 @@ enum CommissionRuleScope {
 
 enum CheckoutQuoteStatus {
   READY
+  CONVERTED
   INVALIDATED
   EXPIRED
   CANCELLED
   SUPERSEDED
+}
+
+enum CheckoutGroupStatus {
+  AWAITING_PAYMENT
+  PAYMENT_PENDING
+  PARTIALLY_PAID
+  PAID
+  CANCELLED
+  EXPIRED
+  COMPLETED
+}
+
+enum VendorOrderStatus {
+  AWAITING_PAYMENT
+  PAYMENT_PENDING
+  PAID
+  CANCELLED
+  EXPIRED
+  PROCESSING
+  COMPLETED
+  DISPUTED
+}
+
+enum InventoryReservationStatus {
+  ACTIVE
+  RELEASED
+  CONSUMED
+  EXPIRED
 }
 
 model User {
@@ -205,6 +234,8 @@ model User {
   carts                     Cart[]
   createdCommissionRules    CommissionRule[]    @relation("CommissionRuleCreator")
   checkoutQuotes            CheckoutQuote[]
+  checkoutGroups            CheckoutGroup[]
+  vendorOrders              VendorOrder[]
 
   @@index([role, createdAt])
   @@index([status, createdAt])
@@ -226,6 +257,8 @@ model SellerProfile {
   commissionRules      CommissionRule[]
   checkoutVendorGroups CheckoutVendorGroup[]
   checkoutQuoteItems   CheckoutQuoteItem[]
+  vendorOrders         VendorOrder[]
+  orderItems           OrderItem[]
 
   @@index([status, createdAt])
 }
@@ -262,6 +295,8 @@ model Shop {
   offers            ProductOffer[]
   checkoutVendorGroups CheckoutVendorGroup[]
   checkoutQuoteItems   CheckoutQuoteItem[]
+  vendorOrders         VendorOrder[]
+  orderItems           OrderItem[]
 
   @@index([status, createdAt])
   @@index([status, county, town])
@@ -317,6 +352,7 @@ model Category {
   attributeDefinitions CategoryAttributeDefinition[]
   commissionRules      CommissionRule[]
   checkoutQuoteItems   CheckoutQuoteItem[]
+  orderItems           OrderItem[]
 
   @@index([parentId, sortOrder])
   @@index([status, sortOrder])
@@ -384,6 +420,7 @@ model Product {
   offers         ProductOffer[]
   media          ProductMedia[]
   checkoutQuoteItems CheckoutQuoteItem[]
+  orderItems     OrderItem[]
 
   @@unique([brandId, normalizedMpn])
   @@index([status, categoryId, createdAt])
@@ -422,6 +459,7 @@ model ProductOffer {
   priceMinor              BigInt
   currency                String                @default("KES") @db.VarChar(3)
   stockQuantity           Int                   @default(0)
+  reservedQuantity        Int                   @default(0)
   condition               ProductOfferCondition
   status                  ProductOfferStatus    @default(DRAFT)
   offerTitle              String?               @db.VarChar(200)
@@ -449,6 +487,8 @@ model ProductOffer {
   media                   ProductOfferMedia[]
   cartItems               CartItem[]
   checkoutQuoteItems      CheckoutQuoteItem[]
+  orderItems              OrderItem[]
+  inventoryReservations   InventoryReservation[]
 
   @@unique([sellerProfileId, vendorSku])
   @@index([shopId, productId, condition])
@@ -671,6 +711,7 @@ model CommissionRule {
   updatedAt       DateTime            @updatedAt
 
   quoteCommissionSnapshots CheckoutQuoteCommissionSnapshot[]
+  orderCommissionSnapshots OrderCommissionSnapshot[]
 
   @@index([isActive, scope, currency, effectiveFrom, effectiveTo])
   @@index([sellerProfileId, isActive])
@@ -713,11 +754,13 @@ model CheckoutQuote {
   invalidatedAt                    DateTime?
   invalidationReason               String?             @db.VarChar(255)
   cancelledAt                      DateTime?
+  convertedAt                      DateTime?
   createdAt                        DateTime            @default(now())
   updatedAt                        DateTime            @updatedAt
 
-  vendorGroups CheckoutVendorGroup[]
-  items        CheckoutQuoteItem[]
+  vendorGroups  CheckoutVendorGroup[]
+  items         CheckoutQuoteItem[]
+  checkoutGroup CheckoutGroup?
 
   @@unique([buyerUserId, idempotencyKey])
   @@index([buyerUserId, createdAt])
@@ -825,4 +868,203 @@ model CheckoutQuoteCommissionSnapshot {
 
   @@index([vendorGroupId])
   @@index([commissionRuleId])
+}
+
+model CheckoutGroup {
+  id                       String              @id @default(cuid()) @db.VarChar(30)
+  orderNumber              String              @unique @db.VarChar(40)
+  buyerUserId              String              @db.VarChar(30)
+  buyerUser                User                @relation(fields: [buyerUserId], references: [id], onDelete: Restrict)
+  sourceQuoteId            String              @unique @db.VarChar(30)
+  sourceQuote              CheckoutQuote       @relation(fields: [sourceQuoteId], references: [id], onDelete: Restrict)
+  status                   CheckoutGroupStatus @default(AWAITING_PAYMENT)
+  currency                 String              @default("KES") @db.VarChar(3)
+  itemCount                Int
+  totalQuantity            Int
+  vendorOrderCount         Int
+  merchandiseSubtotalMinor BigInt
+  deliveryTotalMinor       BigInt?
+  taxTotalMinor            BigInt?
+  paymentFeeMinor          BigInt?
+  grandTotalMinor          BigInt?
+  paymentStatus            String              @default("UNPAID") @db.VarChar(30)
+  policySnapshot           Json
+  reservationExpiresAt     DateTime
+  cancelledAt              DateTime?
+  cancellationReason       String?             @db.VarChar(255)
+  expiredAt                DateTime?
+  createdAt                DateTime            @default(now())
+  updatedAt                DateTime            @updatedAt
+
+  vendorOrders  VendorOrder[]
+  reservations  InventoryReservation[]
+  statusHistory CheckoutGroupStatusHistory[]
+
+  @@index([buyerUserId, createdAt])
+  @@index([buyerUserId, status, createdAt])
+  @@index([status, reservationExpiresAt])
+}
+
+model VendorOrder {
+  id                       String            @id @default(cuid()) @db.VarChar(30)
+  vendorOrderNumber        String            @unique @db.VarChar(45)
+  checkoutGroupId          String            @db.VarChar(30)
+  checkoutGroup            CheckoutGroup     @relation(fields: [checkoutGroupId], references: [id], onDelete: Restrict)
+  buyerUserId              String            @db.VarChar(30)
+  buyerUser                User              @relation(fields: [buyerUserId], references: [id], onDelete: Restrict)
+  sellerProfileId          String            @db.VarChar(30)
+  sellerProfile            SellerProfile     @relation(fields: [sellerProfileId], references: [id], onDelete: Restrict)
+  shopId                   String            @db.VarChar(30)
+  shop                     Shop              @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  shopName                 String            @db.VarChar(120)
+  shopSlug                 String            @db.VarChar(140)
+  shopCounty               String?           @db.VarChar(80)
+  shopTown                 String?           @db.VarChar(80)
+  status                   VendorOrderStatus @default(AWAITING_PAYMENT)
+  currency                 String            @default("KES") @db.VarChar(3)
+  itemCount                Int
+  totalQuantity            Int
+  merchandiseSubtotalMinor BigInt
+  deliveryFeeMinor         BigInt?
+  commissionTotalMinor     BigInt
+  vendorProceedsTotalMinor BigInt
+  reservationExpiresAt     DateTime
+  cancelledAt              DateTime?
+  cancellationReason       String?           @db.VarChar(255)
+  expiredAt                DateTime?
+  createdAt                DateTime          @default(now())
+  updatedAt                DateTime          @updatedAt
+
+  items               OrderItem[]
+  commissionSnapshots OrderCommissionSnapshot[]
+  reservations        InventoryReservation[]
+  statusHistory       OrderStatusHistory[]
+
+  @@unique([checkoutGroupId, shopId])
+  @@index([checkoutGroupId])
+  @@index([buyerUserId, createdAt])
+  @@index([sellerProfileId, status, createdAt])
+  @@index([shopId, status, createdAt])
+  @@index([status, reservationExpiresAt])
+}
+
+model OrderItem {
+  id                     String                @id @default(cuid()) @db.VarChar(30)
+  vendorOrderId          String                @db.VarChar(30)
+  vendorOrder            VendorOrder           @relation(fields: [vendorOrderId], references: [id], onDelete: Restrict)
+  sourceQuoteItemId      String?               @unique @db.VarChar(30)
+  productId              String                @db.VarChar(30)
+  product                Product               @relation(fields: [productId], references: [id], onDelete: Restrict)
+  productOfferId         String                @db.VarChar(30)
+  productOffer           ProductOffer          @relation(fields: [productOfferId], references: [id], onDelete: Restrict)
+  shopId                 String                @db.VarChar(30)
+  shop                   Shop                  @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  sellerProfileId        String                @db.VarChar(30)
+  sellerProfile          SellerProfile         @relation(fields: [sellerProfileId], references: [id], onDelete: Restrict)
+  categoryId             String                @db.VarChar(30)
+  category               Category              @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  productName            String                @db.VarChar(200)
+  productSlug            String                @db.VarChar(220)
+  productModel           String                @db.VarChar(140)
+  brandName              String                @db.VarChar(100)
+  shopName               String                @db.VarChar(120)
+  vendorSku              String                @db.VarChar(80)
+  condition              ProductOfferCondition
+  warrantyType           WarrantyType
+  warrantyDurationMonths Int?
+  returnPolicyType       ReturnPolicyType
+  returnWindowDays       Int?
+  quantity               Int
+  unitPriceMinor         BigInt
+  lineSubtotalMinor      BigInt
+  currency               String                @default("KES") @db.VarChar(3)
+  createdAt              DateTime              @default(now())
+
+  commissionSnapshot OrderCommissionSnapshot?
+  reservation        InventoryReservation?
+
+  @@unique([vendorOrderId, productOfferId])
+  @@index([vendorOrderId])
+  @@index([productOfferId])
+  @@index([productId])
+}
+
+model OrderCommissionSnapshot {
+  id                  String              @id @default(cuid()) @db.VarChar(30)
+  orderItemId         String              @unique @db.VarChar(30)
+  orderItem           OrderItem           @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
+  vendorOrderId       String              @db.VarChar(30)
+  vendorOrder         VendorOrder         @relation(fields: [vendorOrderId], references: [id], onDelete: Restrict)
+  commissionRuleId    String              @db.VarChar(30)
+  commissionRule      CommissionRule      @relation(fields: [commissionRuleId], references: [id], onDelete: Restrict)
+  ruleScope           CommissionRuleScope
+  ruleVersion         Int
+  rateBps             Int
+  fixedFeeMinor       BigInt              @default(0)
+  applyToDelivery     Boolean             @default(false)
+  baseAmountMinor     BigInt
+  commissionMinor     BigInt
+  vendorProceedsMinor BigInt
+  currency            String              @default("KES") @db.VarChar(3)
+  roundingMode        String              @default("HALF_UP") @db.VarChar(20)
+  calculatedAt        DateTime
+  createdAt           DateTime            @default(now())
+
+  @@index([vendorOrderId])
+  @@index([commissionRuleId])
+}
+
+model InventoryReservation {
+  id              String                     @id @default(cuid()) @db.VarChar(30)
+  reservationRef  String                     @unique @db.VarChar(45)
+  productOfferId  String                     @db.VarChar(30)
+  productOffer    ProductOffer               @relation(fields: [productOfferId], references: [id], onDelete: Restrict)
+  checkoutGroupId String                     @db.VarChar(30)
+  checkoutGroup   CheckoutGroup              @relation(fields: [checkoutGroupId], references: [id], onDelete: Restrict)
+  vendorOrderId   String                     @db.VarChar(30)
+  vendorOrder     VendorOrder                @relation(fields: [vendorOrderId], references: [id], onDelete: Restrict)
+  orderItemId     String                     @unique @db.VarChar(30)
+  orderItem       OrderItem                  @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
+  quantity        Int
+  status          InventoryReservationStatus @default(ACTIVE)
+  expiresAt       DateTime
+  releasedAt      DateTime?
+  expiredAt       DateTime?
+  consumedAt      DateTime?
+  releaseReason   String?                    @db.VarChar(255)
+  createdAt       DateTime                   @default(now())
+  updatedAt       DateTime                   @updatedAt
+
+  @@index([status, expiresAt])
+  @@index([productOfferId, status])
+  @@index([checkoutGroupId])
+  @@index([vendorOrderId])
+}
+
+model CheckoutGroupStatusHistory {
+  id              String               @id @default(cuid()) @db.VarChar(30)
+  checkoutGroupId String               @db.VarChar(30)
+  checkoutGroup   CheckoutGroup        @relation(fields: [checkoutGroupId], references: [id], onDelete: Restrict)
+  previousStatus  CheckoutGroupStatus?
+  newStatus       CheckoutGroupStatus
+  actorType       String               @db.VarChar(30)
+  actorUserId     String?              @db.VarChar(30)
+  reason          String?              @db.VarChar(255)
+  createdAt       DateTime             @default(now())
+
+  @@index([checkoutGroupId, createdAt])
+}
+
+model OrderStatusHistory {
+  id             String             @id @default(cuid()) @db.VarChar(30)
+  vendorOrderId  String             @db.VarChar(30)
+  vendorOrder    VendorOrder        @relation(fields: [vendorOrderId], references: [id], onDelete: Restrict)
+  previousStatus VendorOrderStatus?
+  newStatus      VendorOrderStatus
+  actorType      String             @db.VarChar(30)
+  actorUserId    String?            @db.VarChar(30)
+  reason         String?            @db.VarChar(255)
+  createdAt      DateTime           @default(now())
+
+  @@index([vendorOrderId, createdAt])
 }
