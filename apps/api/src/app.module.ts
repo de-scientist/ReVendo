@@ -5,6 +5,7 @@ import { AccountModule } from './account/account.module';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { AuthorizationModule } from './authorization/authorization.module';
+import { CartModule } from './cart/cart.module';
 import { CatalogueModule } from './catalogue/catalogue.module';
 import { AppConfigModule } from './config/app-config.module';
 import { DatabaseModule } from './database/database.module';
@@ -37,6 +38,7 @@ import { VendorsModule } from './vendors/vendors.module';
     ShopsModule,
     CatalogueModule,
     OffersModule,
+    CartModule,
     AuditModule,
   ],
   providers: [

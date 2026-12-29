@@ -27,6 +27,7 @@ const EnvSchema = z
     SESSION_COOKIE_NAME: z.string().trim().min(1).default('revendo_sid'),
     CSRF_COOKIE_NAME: z.string().trim().min(1).default('revendo_csrf'),
     SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(720).default(168),
+    CART_TTL_DAYS: z.coerce.number().int().min(1).max(365).default(90),
     EMAIL_VERIFICATION_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(24),
     PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().min(5).max(1440).default(30),
     LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
