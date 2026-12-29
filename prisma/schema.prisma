@@ -204,6 +204,87 @@ enum InventoryReservationStatus {
   EXPIRED
 }
 
+enum PaymentEnvironment {
+  SIMULATION
+  SANDBOX
+  PRODUCTION
+}
+
+enum PaymentMethod {
+  SIMULATION
+  MPESA_STK
+  MPESA_PAYBILL
+  BANK_TRANSFER
+}
+
+enum PaymentProvider {
+  SIMULATION
+  MPESA_DARAJA
+  BANK_MANUAL
+}
+
+enum PaymentIntentStatus {
+  CREATED
+  PENDING
+  SUCCEEDED
+  FAILED
+  EXPIRED
+  CANCELLED
+  REQUIRES_RECONCILIATION
+  REVERSED
+}
+
+enum PaymentAttemptStatus {
+  CREATED
+  INITIATED
+  AWAITING_PROVIDER
+  SUCCEEDED
+  FAILED
+  CANCELLED
+  EXPIRED
+  UNKNOWN
+  REQUIRES_RECONCILIATION
+}
+
+enum PaymentEventVerificationStatus {
+  UNVERIFIED
+  VERIFIED
+  REJECTED
+  UNMATCHED
+}
+
+enum PaymentEventProcessingStatus {
+  RECEIVED
+  PROCESSED
+  IGNORED_DUPLICATE
+  FAILED
+  REQUIRES_RECONCILIATION
+}
+
+enum PaymentAllocationStatus {
+  ALLOCATED
+  REVERSED
+}
+
+enum PaymentReconciliationIssueType {
+  UNMATCHED_PAYMENT
+  AMOUNT_MISMATCH
+  REFERENCE_MISMATCH
+  LATE_PAYMENT_AFTER_EXPIRY
+  DUPLICATE_PAYMENT
+  EXCESS_PAYMENT
+  UNKNOWN_OUTCOME
+  REVERSAL_RECEIVED
+  MANUAL_BANK_VERIFICATION
+}
+
+enum PaymentReconciliationStatus {
+  OPEN
+  IN_REVIEW
+  RESOLVED
+  DISMISSED
+}
+
 model User {
   id              String     @id @default(cuid()) @db.VarChar(30)
   email           String     @unique @db.VarChar(255)
@@ -236,6 +317,8 @@ model User {
   checkoutQuotes            CheckoutQuote[]
   checkoutGroups            CheckoutGroup[]
   vendorOrders              VendorOrder[]
+  paymentIntents            PaymentIntent[]
+  resolvedReconciliations   PaymentReconciliationRecord[] @relation("PaymentReconciliationResolver")
 
   @@index([role, createdAt])
   @@index([status, createdAt])
@@ -896,9 +979,12 @@ model CheckoutGroup {
   createdAt                DateTime            @default(now())
   updatedAt                DateTime            @updatedAt
 
-  vendorOrders  VendorOrder[]
-  reservations  InventoryReservation[]
-  statusHistory CheckoutGroupStatusHistory[]
+  vendorOrders       VendorOrder[]
+  reservations       InventoryReservation[]
+  statusHistory      CheckoutGroupStatusHistory[]
+  paymentIntent      PaymentIntent?
+  paymentAllocations PaymentAllocation[]
+  reconciliations    PaymentReconciliationRecord[]
 
   @@index([buyerUserId, createdAt])
   @@index([buyerUserId, status, createdAt])
@@ -939,6 +1025,7 @@ model VendorOrder {
   commissionSnapshots OrderCommissionSnapshot[]
   reservations        InventoryReservation[]
   statusHistory       OrderStatusHistory[]
+  paymentAllocations  PaymentAllocation[]
 
   @@unique([checkoutGroupId, shopId])
   @@index([checkoutGroupId])
@@ -1067,4 +1154,159 @@ model OrderStatusHistory {
   createdAt      DateTime           @default(now())
 
   @@index([vendorOrderId, createdAt])
+}
+
+model PaymentIntent {
+  id                  String              @id @default(cuid()) @db.VarChar(30)
+  intentNumber        String              @unique @db.VarChar(40)
+  checkoutGroupId     String              @unique @db.VarChar(30)
+  checkoutGroup       CheckoutGroup       @relation(fields: [checkoutGroupId], references: [id], onDelete: Restrict)
+  buyerUserId         String              @db.VarChar(30)
+  buyerUser           User                @relation(fields: [buyerUserId], references: [id], onDelete: Restrict)
+  environment         PaymentEnvironment
+  amountMinor         BigInt
+  capturedAmountMinor BigInt              @default(0)
+  currency            String              @default("KES") @db.VarChar(3)
+  status              PaymentIntentStatus @default(CREATED)
+  selectedMethod      PaymentMethod
+  referenceCode       String              @unique @db.VarChar(32)
+  metadata            Json?
+  expiresAt           DateTime
+  completedAt         DateTime?
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+
+  attempts        PaymentAttempt[]
+  events          PaymentEvent[]
+  allocations     PaymentAllocation[]
+  reconciliations PaymentReconciliationRecord[]
+
+  @@index([buyerUserId, createdAt])
+  @@index([status, expiresAt])
+  @@index([environment, status])
+}
+
+model PaymentAttempt {
+  id                        String               @id @default(cuid()) @db.VarChar(30)
+  attemptNumber             String               @unique @db.VarChar(45)
+  paymentIntentId           String               @db.VarChar(30)
+  paymentIntent             PaymentIntent        @relation(fields: [paymentIntentId], references: [id], onDelete: Restrict)
+  checkoutGroupId           String               @db.VarChar(30)
+  environment               PaymentEnvironment
+  provider                  PaymentProvider
+  paymentMethod             PaymentMethod
+  merchantReference         String               @unique @db.VarChar(80)
+  providerRequestId         String?              @unique @db.VarChar(120)
+  providerMerchantRequestId String?              @db.VarChar(120)
+  providerTransactionRef    String?              @db.VarChar(120)
+  amountMinor               BigInt
+  currency                  String               @default("KES") @db.VarChar(3)
+  status                    PaymentAttemptStatus @default(CREATED)
+  maskedPayerRef            String?              @db.VarChar(40)
+  initiatedAt               DateTime?
+  lastProviderUpdateAt      DateTime?
+  expiresAt                 DateTime?
+  failureCode               String?              @db.VarChar(60)
+  failureDescription        String?              @db.VarChar(255)
+  sanitizedProviderMeta     Json?
+  createdAt                 DateTime             @default(now())
+  updatedAt                 DateTime             @updatedAt
+
+  events          PaymentEvent[]
+  allocations     PaymentAllocation[]
+  reconciliations PaymentReconciliationRecord[]
+
+  @@unique([provider, providerTransactionRef])
+  @@index([paymentIntentId, createdAt])
+  @@index([checkoutGroupId])
+  @@index([status, expiresAt])
+}
+
+model PaymentEvent {
+  id                     String                         @id @default(cuid()) @db.VarChar(30)
+  environment            PaymentEnvironment
+  provider               PaymentProvider
+  providerEventId        String?                        @db.VarChar(140)
+  providerTransactionRef String?                        @db.VarChar(120)
+  providerRequestId      String?                        @db.VarChar(120)
+  merchantReference      String?                        @db.VarChar(80)
+  paymentIntentId        String?                        @db.VarChar(30)
+  paymentIntent          PaymentIntent?                 @relation(fields: [paymentIntentId], references: [id], onDelete: Restrict)
+  paymentAttemptId       String?                        @db.VarChar(30)
+  paymentAttempt         PaymentAttempt?                @relation(fields: [paymentAttemptId], references: [id], onDelete: Restrict)
+  eventType              String                         @db.VarChar(60)
+  verificationStatus     PaymentEventVerificationStatus @default(UNVERIFIED)
+  processingStatus       PaymentEventProcessingStatus   @default(RECEIVED)
+  processingResult       String?                        @db.VarChar(255)
+  amountMinor            BigInt?
+  currency               String?                        @db.VarChar(3)
+  sanitizedPayload       Json
+  payloadDigest          String                         @db.VarChar(64)
+  providerTimestamp      DateTime?
+  receivedAt             DateTime                       @default(now())
+  processedAt            DateTime?
+
+  reconciliations PaymentReconciliationRecord[]
+
+  @@unique([provider, providerEventId])
+  @@index([paymentIntentId, receivedAt])
+  @@index([paymentAttemptId, receivedAt])
+  @@index([processingStatus, receivedAt])
+  @@index([providerTransactionRef])
+  @@index([providerRequestId])
+}
+
+model PaymentAllocation {
+  id                   String                  @id @default(cuid()) @db.VarChar(30)
+  paymentIntentId      String                  @db.VarChar(30)
+  paymentIntent        PaymentIntent           @relation(fields: [paymentIntentId], references: [id], onDelete: Restrict)
+  paymentAttemptId     String                  @db.VarChar(30)
+  paymentAttempt       PaymentAttempt          @relation(fields: [paymentAttemptId], references: [id], onDelete: Restrict)
+  checkoutGroupId      String                  @db.VarChar(30)
+  checkoutGroup        CheckoutGroup           @relation(fields: [checkoutGroupId], references: [id], onDelete: Restrict)
+  vendorOrderId        String                  @db.VarChar(30)
+  vendorOrder          VendorOrder             @relation(fields: [vendorOrderId], references: [id], onDelete: Restrict)
+  allocatedAmountMinor BigInt
+  currency             String                  @default("KES") @db.VarChar(3)
+  status               PaymentAllocationStatus @default(ALLOCATED)
+  createdAt            DateTime                @default(now())
+  reversedAt           DateTime?
+
+  @@unique([paymentIntentId, vendorOrderId])
+  @@index([checkoutGroupId])
+  @@index([vendorOrderId])
+  @@index([paymentAttemptId])
+}
+
+model PaymentReconciliationRecord {
+  id                     String                         @id @default(cuid()) @db.VarChar(30)
+  environment            PaymentEnvironment
+  issueType              PaymentReconciliationIssueType
+  status                 PaymentReconciliationStatus    @default(OPEN)
+  provider               PaymentProvider
+  paymentIntentId        String?                        @db.VarChar(30)
+  paymentIntent          PaymentIntent?                 @relation(fields: [paymentIntentId], references: [id], onDelete: Restrict)
+  paymentAttemptId       String?                        @db.VarChar(30)
+  paymentAttempt         PaymentAttempt?                @relation(fields: [paymentAttemptId], references: [id], onDelete: Restrict)
+  paymentEventId         String?                        @db.VarChar(30)
+  paymentEvent           PaymentEvent?                  @relation(fields: [paymentEventId], references: [id], onDelete: Restrict)
+  checkoutGroupId        String?                        @db.VarChar(30)
+  checkoutGroup          CheckoutGroup?                 @relation(fields: [checkoutGroupId], references: [id], onDelete: Restrict)
+  providerTransactionRef String?                        @db.VarChar(120)
+  expectedAmountMinor    BigInt?
+  observedAmountMinor    BigInt?
+  currency               String                         @default("KES") @db.VarChar(3)
+  summary                String                         @db.VarChar(255)
+  details                Json?
+  resolvedByUserId       String?                        @db.VarChar(30)
+  resolvedByUser         User?                          @relation("PaymentReconciliationResolver", fields: [resolvedByUserId], references: [id], onDelete: SetNull)
+  resolutionNote         String?                        @db.VarChar(500)
+  resolvedAt             DateTime?
+  createdAt              DateTime                       @default(now())
+  updatedAt              DateTime                       @updatedAt
+
+  @@index([status, issueType, createdAt])
+  @@index([paymentIntentId])
+  @@index([checkoutGroupId])
+  @@index([providerTransactionRef])
 }
