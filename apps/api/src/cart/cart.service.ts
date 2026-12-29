@@ -8,8 +8,11 @@ import {
 } from '@nestjs/common';
 import { CartStatus, Prisma } from '@prisma/client';
 import {
+  AcknowledgeCartItemPriceRequestSchema,
+  type AcknowledgeCartItemPriceResponse,
   AddCartItemRequestSchema,
   type CartResponse,
+  type CartValidationResponse,
   MAX_CART_ITEM_QUANTITY,
   UpdateCartItemRequestSchema,
 } from '@revendo/contracts';
@@ -20,6 +23,7 @@ import { PrismaService } from '../database/prisma.service';
 import { EntityMediaService } from '../media/entity-media.service';
 import { toCartResponse } from './cart.mapper';
 import { CartRepository, CART_WITH_ITEMS_INCLUDE, type DbClient } from './cart.repository';
+import { CartValidationService } from './cart-validation.service';
 
 @Injectable()
 export class CartService {
@@ -29,7 +33,15 @@ export class CartService {
     private readonly ownershipService: OwnershipService,
     @Inject(APP_ENV) private readonly env: AppEnv,
     @Optional() private readonly entityMediaService?: EntityMediaService,
+    @Optional() private readonly cartValidationService?: CartValidationService,
   ) {}
+
+  private validateAndMap(cart: Parameters<typeof toCartResponse>[0], now?: Date): CartResponse {
+    if (this.cartValidationService) {
+      return this.cartValidationService.validateCartRecord(cart, now);
+    }
+    return toCartResponse(cart, this.entityMediaService, now);
+  }
 
   private nextExpiryDate(now: Date = new Date()): Date {
     const ttlMs = this.env.CART_TTL_DAYS * 24 * 60 * 60 * 1000;
@@ -63,7 +75,17 @@ export class CartService {
 
   async getOrCreateCart(userId: string): Promise<CartResponse> {
     const cart = await this.ensureActiveCart(userId);
-    return toCartResponse(cart, this.entityMediaService);
+    return this.validateAndMap(cart);
+  }
+
+  async validateCart(userId: string): Promise<CartValidationResponse> {
+    const now = new Date();
+    const existing = await this.cartRepository.findActiveCartByUserId(userId);
+    if (existing) {
+      return this.validateAndMap(existing, now);
+    }
+    const created = await this.ensureActiveCart(userId);
+    return this.validateAndMap(created, now);
   }
 
   async addItem(userId: string, input: unknown): Promise<CartResponse> {
@@ -127,6 +149,8 @@ export class CartService {
             cartId: lockedCart.id,
             productOfferId,
             quantity: nextQuantity,
+            observedUnitPriceMinor: offer.priceMinor,
+            priceObservedAt: now,
           },
         });
       }
@@ -144,7 +168,7 @@ export class CartService {
       });
     });
 
-    return toCartResponse(updatedCart, this.entityMediaService);
+    return this.validateAndMap(updatedCart);
   }
 
   async updateItemQuantity(
@@ -212,7 +236,93 @@ export class CartService {
       });
     });
 
-    return toCartResponse(updatedCart, this.entityMediaService);
+    return this.validateAndMap(updatedCart);
+  }
+
+  async acknowledgeItemPrice(
+    userId: string,
+    itemId: string,
+    input: unknown = {},
+  ): Promise<AcknowledgeCartItemPriceResponse> {
+    const parsed = AcknowledgeCartItemPriceRequestSchema.safeParse(input ?? {});
+    if (!parsed.success) {
+      throw new BadRequestException(
+        parsed.error.issues[0]?.message ?? 'Invalid price acknowledgement payload',
+      );
+    }
+
+    const normalizedItemId = itemId.trim();
+    if (!normalizedItemId || normalizedItemId.length > 30) {
+      throw new NotFoundException('Cart item not found');
+    }
+
+    const expectedUnitPriceMinor =
+      parsed.data.expectedUnitPriceMinor !== undefined
+        ? BigInt(parsed.data.expectedUnitPriceMinor)
+        : undefined;
+
+    const updatedCart = await this.prisma.$transaction(async (tx) => {
+      const ownedItem = await this.cartRepository.findOwnedCartItem(
+        normalizedItemId,
+        userId,
+        tx,
+      );
+      if (!ownedItem) {
+        this.ownershipService.assertOwnedBy(null, userId, 'Cart item');
+        throw new NotFoundException('Cart item not found');
+      }
+
+      const now = new Date();
+      if (ownedItem.cart.expiresAt <= now) {
+        throw new ConflictException('Cart has expired');
+      }
+
+      await this.cartRepository.lockCartRow(ownedItem.cartId, tx);
+      await this.cartRepository.lockOfferForShare(ownedItem.productOfferId, tx);
+
+      const offer = await this.cartRepository.findEligibleOffer(ownedItem.productOfferId, tx);
+      if (!offer) {
+        throw new ConflictException(
+          'This offer is no longer available and its price cannot be acknowledged',
+        );
+      }
+
+      if (offer.stockQuantity <= 0) {
+        throw new ConflictException(
+          'This offer is currently out of stock and its price cannot be acknowledged',
+        );
+      }
+
+      if (expectedUnitPriceMinor !== undefined && expectedUnitPriceMinor !== offer.priceMinor) {
+        throw new ConflictException(
+          'Offer price has changed since you viewed it. Please review the updated price.',
+        );
+      }
+
+      const updated = await tx.cartItem.updateMany({
+        where: { id: ownedItem.id, cartId: ownedItem.cartId },
+        data: {
+          observedUnitPriceMinor: offer.priceMinor,
+          priceObservedAt: now,
+          priceAcknowledgedAt: now,
+        },
+      });
+      this.ownershipService.assertMutationCount(updated.count, 'Cart item');
+
+      await this.cartRepository.touchCartExpiry(
+        ownedItem.cartId,
+        userId,
+        this.nextExpiryDate(now),
+        tx,
+      );
+
+      return tx.cart.findUniqueOrThrow({
+        where: { id: ownedItem.cartId },
+        include: CART_WITH_ITEMS_INCLUDE,
+      });
+    });
+
+    return this.validateAndMap(updatedCart);
   }
 
   async removeItem(userId: string, itemId: string): Promise<CartResponse> {
@@ -257,7 +367,7 @@ export class CartService {
       });
     });
 
-    return toCartResponse(updatedCart, this.entityMediaService);
+    return this.validateAndMap(updatedCart);
   }
 
   async clearCart(userId: string): Promise<CartResponse> {
@@ -293,6 +403,6 @@ export class CartService {
       });
     });
 
-    return toCartResponse(updatedCart, this.entityMediaService);
+    return this.validateAndMap(updatedCart);
   }
 }
