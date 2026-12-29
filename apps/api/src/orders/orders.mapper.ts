@@ -28,6 +28,7 @@ function toReservationSummary(
     quantity: res.quantity,
     status: res.status,
     expiresAt: res.expiresAt.toISOString(),
+    committedAt: res.committedAt ? res.committedAt.toISOString() : null,
     releasedAt: res.releasedAt ? res.releasedAt.toISOString() : null,
     expiredAt: res.expiredAt ? res.expiredAt.toISOString() : null,
     consumedAt: res.consumedAt ? res.consumedAt.toISOString() : null,

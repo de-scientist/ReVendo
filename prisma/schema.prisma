@@ -199,6 +199,7 @@ enum VendorOrderStatus {
 
 enum InventoryReservationStatus {
   ACTIVE
+  COMMITTED
   RELEASED
   CONSUMED
   EXPIRED
@@ -1115,6 +1116,7 @@ model InventoryReservation {
   quantity        Int
   status          InventoryReservationStatus @default(ACTIVE)
   expiresAt       DateTime
+  committedAt     DateTime?
   releasedAt      DateTime?
   expiredAt       DateTime?
   consumedAt      DateTime?

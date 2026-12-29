@@ -11,6 +11,7 @@ describe('Phase 6.4 Order Contracts', () => {
     quantity: 2,
     status: 'ACTIVE' as const,
     expiresAt: '2026-12-29T17:15:00.000Z',
+    committedAt: null,
     releasedAt: null,
     expiredAt: null,
     consumedAt: null,

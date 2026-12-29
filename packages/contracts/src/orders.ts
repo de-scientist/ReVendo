@@ -40,6 +40,7 @@ export type VendorOrderStatus = z.infer<typeof VendorOrderStatusSchema>;
 
 export const InventoryReservationStatusSchema = z.enum([
   'ACTIVE',
+  'COMMITTED',
   'RELEASED',
   'CONSUMED',
   'EXPIRED',
@@ -54,6 +55,7 @@ export const InventoryReservationSummarySchema = z
     quantity: z.number().int().min(1),
     status: InventoryReservationStatusSchema,
     expiresAt: z.string().datetime({ offset: true }),
+    committedAt: z.string().datetime({ offset: true }).nullable(),
     releasedAt: z.string().datetime({ offset: true }).nullable(),
     expiredAt: z.string().datetime({ offset: true }).nullable(),
     consumedAt: z.string().datetime({ offset: true }).nullable(),

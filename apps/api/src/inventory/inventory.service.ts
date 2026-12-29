@@ -34,6 +34,8 @@ export interface ReconciliationDiscrepancy {
   productOfferId: string;
   offerReservedQuantity: number;
   activeReservationSum: number;
+  committedReservationSum: number;
+  stockHoldingSum: number;
   stockQuantity: number;
   corrected: boolean;
   requiresOperatorIntervention: boolean;
@@ -311,9 +313,181 @@ export class InventoryService {
   }
 
   /**
-   * Reconcile ProductOffer.reservedQuantity against SUM(ACTIVE InventoryReservation.quantity).
+   * Transition ACTIVE reservations to COMMITTED upon verified payment confirmation.
+   * Preserves physical stockQuantity and reservedQuantity (payment is not fulfillment).
+   */
+  async commitReservationsForPayment(
+    tx: Prisma.TransactionClient,
+    reservationIds: string[],
+    now: Date = new Date(),
+  ): Promise<{ committedCount: number; committedReservationIds: string[] }> {
+    const uniqueSortedResIds = [...new Set(reservationIds)].sort();
+    if (uniqueSortedResIds.length === 0) {
+      return { committedCount: 0, committedReservationIds: [] };
+    }
+
+    const lockedReservations = await tx.$queryRaw<
+      Array<{
+        id: string;
+        status: string;
+        expiresAt: Date;
+      }>
+    >`
+      SELECT
+        "id",
+        "status"::text AS "status",
+        "expiresAt"
+      FROM "InventoryReservation"
+      WHERE "id" = ANY(${uniqueSortedResIds})
+      ORDER BY "id" ASC
+      FOR UPDATE
+    `;
+
+    if (lockedReservations.length !== uniqueSortedResIds.length) {
+      throw new ConflictException('One or more inventory reservations could not be found.');
+    }
+
+    for (const res of lockedReservations) {
+      if (res.status !== InventoryReservationStatus.ACTIVE || res.expiresAt <= now) {
+        throw new ConflictException(
+          `Reservation ${res.id} is not eligible for payment commitment (status=${res.status}).`,
+        );
+      }
+    }
+
+    const updated = await tx.inventoryReservation.updateMany({
+      where: {
+        id: { in: uniqueSortedResIds },
+        status: InventoryReservationStatus.ACTIVE,
+        expiresAt: { gt: now },
+      },
+      data: {
+        status: InventoryReservationStatus.COMMITTED,
+        committedAt: now,
+      },
+    });
+
+    if (updated.count !== uniqueSortedResIds.length) {
+      throw new ConflictException('Concurrent modification prevented reservation commitment.');
+    }
+
+    return {
+      committedCount: updated.count,
+      committedReservationIds: uniqueSortedResIds,
+    };
+  }
+
+  /**
+   * Future fulfillment stock-consumption boundary.
+   * Atomically deducts physical stockQuantity and reservedQuantity when an authorized
+   * fulfillment event consumes COMMITTED reservations.
+   */
+  async consumeCommittedReservationsForFulfillment(
+    tx: Prisma.TransactionClient,
+    reservationIds: string[],
+    now: Date = new Date(),
+  ): Promise<{
+    consumedCount: number;
+    consumedReservationIds: string[];
+    consumedOfferQuantities: Array<{ productOfferId: string; quantity: number }>;
+  }> {
+    const uniqueSortedResIds = [...new Set(reservationIds)].sort();
+    if (uniqueSortedResIds.length === 0) {
+      throw new ConflictException('At least one COMMITTED reservation is required for fulfillment.');
+    }
+
+    const lockedReservations = await tx.$queryRaw<
+      Array<{
+        id: string;
+        productOfferId: string;
+        quantity: number;
+        status: string;
+      }>
+    >`
+      SELECT
+        "id",
+        "productOfferId",
+        "quantity",
+        "status"::text AS "status"
+      FROM "InventoryReservation"
+      WHERE "id" = ANY(${uniqueSortedResIds})
+      ORDER BY "id" ASC
+      FOR UPDATE
+    `;
+
+    if (lockedReservations.length !== uniqueSortedResIds.length) {
+      throw new ConflictException('One or more inventory reservations could not be found.');
+    }
+
+    for (const res of lockedReservations) {
+      if (res.status !== InventoryReservationStatus.COMMITTED) {
+        throw new ConflictException(
+          `Only COMMITTED reservations can be consumed for fulfillment (id=${res.id}, status=${res.status}).`,
+        );
+      }
+    }
+
+    const consumeByOffer = new Map<string, number>();
+    for (const res of lockedReservations) {
+      consumeByOffer.set(
+        res.productOfferId,
+        (consumeByOffer.get(res.productOfferId) ?? 0) + res.quantity,
+      );
+    }
+
+    const sortedOfferIds = [...consumeByOffer.keys()].sort();
+    await this.lockOffersForUpdate(tx, sortedOfferIds);
+
+    for (const offerId of sortedOfferIds) {
+      const consumeQty = consumeByOffer.get(offerId) ?? 0;
+      if (consumeQty <= 0) continue;
+
+      const updated = await tx.$executeRaw`
+        UPDATE "ProductOffer"
+        SET "stockQuantity" = "stockQuantity" - ${consumeQty},
+            "reservedQuantity" = "reservedQuantity" - ${consumeQty},
+            "updatedAt" = ${now}
+        WHERE "id" = ${offerId}
+          AND "stockQuantity" >= ${consumeQty}
+          AND "reservedQuantity" >= ${consumeQty}
+      `;
+
+      if (updated !== 1) {
+        throw new ConflictException(
+          `Fulfillment stock consumption invariant failure for offer ${offerId}.`,
+        );
+      }
+    }
+
+    const updatedReservations = await tx.inventoryReservation.updateMany({
+      where: {
+        id: { in: uniqueSortedResIds },
+        status: InventoryReservationStatus.COMMITTED,
+      },
+      data: {
+        status: InventoryReservationStatus.CONSUMED,
+        consumedAt: now,
+      },
+    });
+
+    if (updatedReservations.count !== uniqueSortedResIds.length) {
+      throw new ConflictException('Concurrent modification prevented fulfillment stock consumption.');
+    }
+
+    return {
+      consumedCount: updatedReservations.count,
+      consumedReservationIds: uniqueSortedResIds,
+      consumedOfferQuantities: sortedOfferIds.map((productOfferId) => ({
+        productOfferId,
+        quantity: consumeByOffer.get(productOfferId) ?? 0,
+      })),
+    };
+  }
+
+  /**
+   * Reconcile ProductOffer.reservedQuantity against SUM(ACTIVE + COMMITTED InventoryReservation.quantity).
    * Preserves evidence in AuditLog; only applies deterministic safe corrections where
-   * activeReservationSum <= stockQuantity.
+   * stockQuantity >= 0 and 0 <= stockHoldingSum <= stockQuantity.
    */
   async reconcileReservedQuantities(actorUserId?: string): Promise<ReconciliationResult> {
     return this.prisma.$transaction(async (tx) => {
@@ -323,17 +497,24 @@ export class InventoryService {
           stockQuantity: number;
           offerReservedQuantity: number;
           activeReservationSum: bigint | number;
+          committedReservationSum: bigint | number;
+          stockHoldingSum: bigint | number;
         }>
       >`
         SELECT
           o."id" AS "offerId",
           o."stockQuantity",
           o."reservedQuantity" AS "offerReservedQuantity",
-          COALESCE(SUM(r."quantity") FILTER (WHERE r."status" = 'ACTIVE'), 0) AS "activeReservationSum"
+          COALESCE(SUM(r."quantity") FILTER (WHERE r."status" = 'ACTIVE'), 0) AS "activeReservationSum",
+          COALESCE(SUM(r."quantity") FILTER (WHERE r."status" = 'COMMITTED'), 0) AS "committedReservationSum",
+          COALESCE(SUM(r."quantity") FILTER (WHERE r."status" IN ('ACTIVE', 'COMMITTED')), 0) AS "stockHoldingSum"
         FROM "ProductOffer" o
         LEFT JOIN "InventoryReservation" r ON r."productOfferId" = o."id"
         GROUP BY o."id", o."stockQuantity", o."reservedQuantity"
-        HAVING o."reservedQuantity" <> COALESCE(SUM(r."quantity") FILTER (WHERE r."status" = 'ACTIVE'), 0)
+        HAVING o."reservedQuantity" <> COALESCE(SUM(r."quantity") FILTER (WHERE r."status" IN ('ACTIVE', 'COMMITTED')), 0)
+            OR o."stockQuantity" < 0
+            OR o."reservedQuantity" < 0
+            OR o."reservedQuantity" > o."stockQuantity"
         ORDER BY o."id" ASC
       `;
 
@@ -351,12 +532,19 @@ export class InventoryService {
 
       for (const row of mismatched) {
         const activeSum = Number(row.activeReservationSum);
-        const safeToCorrect = activeSum >= 0 && activeSum <= row.stockQuantity;
+        const committedSum = Number(row.committedReservationSum ?? 0);
+        const stockHoldingSum = Number(row.stockHoldingSum ?? activeSum + committedSum);
+        const hasNegativeStock = row.stockQuantity < 0 || row.offerReservedQuantity < 0;
+        const safeToCorrect =
+          !hasNegativeStock &&
+          stockHoldingSum >= 0 &&
+          stockHoldingSum <= row.stockQuantity &&
+          row.offerReservedQuantity !== stockHoldingSum;
 
         if (safeToCorrect) {
           await tx.productOffer.update({
             where: { id: row.offerId },
-            data: { reservedQuantity: activeSum },
+            data: { reservedQuantity: stockHoldingSum },
           });
           correctedCount += 1;
 
@@ -371,8 +559,10 @@ export class InventoryService {
                 stockQuantity: row.stockQuantity,
               },
               after: {
-                reservedQuantity: activeSum,
+                reservedQuantity: stockHoldingSum,
                 activeReservationSum: activeSum,
+                committedReservationSum: committedSum,
+                stockHoldingSum,
               },
             },
           });
@@ -381,10 +571,13 @@ export class InventoryService {
             productOfferId: row.offerId,
             offerReservedQuantity: row.offerReservedQuantity,
             activeReservationSum: activeSum,
+            committedReservationSum: committedSum,
+            stockHoldingSum,
             stockQuantity: row.stockQuantity,
             corrected: true,
             requiresOperatorIntervention: false,
-            reason: 'Deterministic mismatch corrected to match ACTIVE InventoryReservation sum.',
+            reason:
+              'Deterministic mismatch corrected to match ACTIVE + COMMITTED InventoryReservation sum.',
           });
         } else {
           operatorInterventionCount += 1;
@@ -401,6 +594,8 @@ export class InventoryService {
               },
               after: {
                 activeReservationSum: activeSum,
+                committedReservationSum: committedSum,
+                stockHoldingSum,
                 requiresOperatorIntervention: true,
               },
             },
@@ -410,11 +605,14 @@ export class InventoryService {
             productOfferId: row.offerId,
             offerReservedQuantity: row.offerReservedQuantity,
             activeReservationSum: activeSum,
+            committedReservationSum: committedSum,
+            stockHoldingSum,
             stockQuantity: row.stockQuantity,
             corrected: false,
             requiresOperatorIntervention: true,
-            reason:
-              'ACTIVE reservation sum exceeds physical stockQuantity; requires manual operator intervention.',
+            reason: hasNegativeStock
+              ? 'Negative inventory detected; requires manual operator intervention.'
+              : 'Stock-holding reservation sum or reservedQuantity exceeds physical stockQuantity; requires manual operator intervention.',
           });
         }
       }
