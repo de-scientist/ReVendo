@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type { PublicUser } from '@revendo/contracts';
+import { CartNavLink } from './CartNavLink';
 import { LogoutButton } from './LogoutButton';
 
 export function SiteHeader({
@@ -40,6 +41,7 @@ export function SiteHeader({
         <nav className="header-nav" aria-label="Main navigation">
           <Link href="/products">Catalogue</Link>
           <Link href="/shops">Shops</Link>
+          <CartNavLink isAuthenticated={Boolean(user)} />
           {isVendorOrBuyer && <Link href="/vendor">Vendor Portal</Link>}
           {isAdmin && <Link href="/admin">Admin Portal</Link>}
           {user ? (

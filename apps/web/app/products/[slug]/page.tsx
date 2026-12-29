@@ -7,6 +7,7 @@ import {
   type PublicProductDetail,
   type PublicProductOffersResponse,
 } from '@revendo/contracts';
+import { AddToCartButton } from '../../../src/components/AddToCartButton';
 import { Pagination } from '../../../src/components/Pagination';
 import { ProductGallery } from '../../../src/components/ProductGallery';
 import {
@@ -14,6 +15,7 @@ import {
   fetchPublicProductBySlug,
   fetchPublicProductOffers,
 } from '../../../src/lib/api-client';
+import { getServerSessionUser } from '../../../src/lib/server-auth';
 import {
   formatConditionLabel,
   formatKes,
@@ -95,6 +97,8 @@ export default async function ProductDetailPage({
   } catch {
     offersRes = null;
   }
+
+  const sessionUser = await getServerSessionUser();
 
   return (
     <main className="container catalogue-page">
@@ -327,13 +331,19 @@ export default async function ProductDetailPage({
 
                   <div className="offer-price-col">
                     <p className="offer-price">{formatKes(offer.priceMinor)}</p>
-                    <p style={{ margin: '4px 0 0', fontSize: '0.8rem', color: 'var(--muted)' }}>
+                    <p style={{ margin: '4px 0 10px', fontSize: '0.8rem', color: 'var(--muted)' }}>
                       SKU: {offer.vendorSku}
                     </p>
+                    <AddToCartButton
+                      productOfferId={offer.id}
+                      maxStock={offer.stockQuantity}
+                      isAuthenticated={Boolean(sessionUser)}
+                      returnToPath={`/products/${product.slug}`}
+                    />
                     <Link
                       href={`/shops/${offer.shop.slug}`}
                       className="btn-secondary btn-sm"
-                      style={{ marginTop: '10px' }}
+                      style={{ marginTop: '10px', display: 'inline-block' }}
                     >
                       Visit Shop
                     </Link>
