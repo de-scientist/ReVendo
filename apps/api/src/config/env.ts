@@ -55,7 +55,19 @@ const EnvSchema = z
     CLOUDINARY_API_SECRET: z.string().optional(),
     CLOUDINARY_UPLOAD_FOLDER: z.string().trim().min(1).default('revendo'),
 
-    // Payment feature flags — reserved for later phases, disabled by default.
+    // Payment feature flags — reserved for later phases, disabled for live by default.
+    PAYMENT_ENVIRONMENT: z.enum(['simulation', 'sandbox', 'production']).default('simulation'),
+    PAYMENT_DEFAULT_CURRENCY: z.literal('KES').default('KES'),
+    PAYMENT_SIMULATION_ENABLED: BoolString.default(true),
+    PAYMENT_PRODUCTION_AUTHORIZED: BoolString.default(false),
+    PAYMENT_WEBHOOK_MAX_AGE_SECONDS: z.coerce.number().int().min(30).max(86400).default(300),
+    MPESA_SANDBOX_CONSUMER_KEY: z.string().trim().optional(),
+    MPESA_SANDBOX_CONSUMER_SECRET: z.string().optional(),
+    MPESA_SANDBOX_SHORTCODE: z.string().trim().optional(),
+    MPESA_SANDBOX_PASSKEY: z.string().optional(),
+    MPESA_SANDBOX_CALLBACK_URL: z.string().trim().optional(),
+    MPESA_SANDBOX_ENVIRONMENT: z.enum(['sandbox']).default('sandbox'),
+
     PAYMENTS_ENABLED: BoolString.default(false),
     PAYMENTS_LIVE_ENABLED: BoolString.default(false),
     PAYOUTS_ENABLED: BoolString.default(false),
@@ -92,6 +104,30 @@ const EnvSchema = z
         message: 'COOKIE_SAME_SITE=none requires COOKIE_SECURE=true',
         path: ['COOKIE_SECURE'],
       });
+    }
+    // Fail closed if production payment environment is requested without explicit authorization gate.
+    if (env.PAYMENT_ENVIRONMENT === 'production') {
+      if (
+        env.NODE_ENV !== 'production' ||
+        env.PAYMENTS_LIVE_ENABLED !== true ||
+        env.PAYMENT_PRODUCTION_AUTHORIZED !== true
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          message:
+            'PAYMENT_ENVIRONMENT=production is blocked unless NODE_ENV=production, PAYMENTS_LIVE_ENABLED=true, and PAYMENT_PRODUCTION_AUTHORIZED=true',
+          path: ['PAYMENT_ENVIRONMENT'],
+        });
+      }
+    }
+    if (env.MPESA_SANDBOX_CALLBACK_URL && !/^https:\/\//i.test(env.MPESA_SANDBOX_CALLBACK_URL)) {
+      if (env.NODE_ENV === 'production') {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'MPESA_SANDBOX_CALLBACK_URL must use HTTPS',
+          path: ['MPESA_SANDBOX_CALLBACK_URL'],
+        });
+      }
     }
     // Production must never start with live payments unless every gate is satisfied.
     if (env.NODE_ENV === 'production') {
@@ -172,6 +208,8 @@ const SECRET_KEYS = new Set([
   'DATABASE_URL',
   'DARAJA_CONSUMER_SECRET',
   'DARAJA_PASSKEY',
+  'MPESA_SANDBOX_CONSUMER_SECRET',
+  'MPESA_SANDBOX_PASSKEY',
   'CLOUDINARY_API_SECRET',
   'SMTP_PASSWORD',
 ]);

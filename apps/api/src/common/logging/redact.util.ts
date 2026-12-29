@@ -6,6 +6,7 @@ const SENSITIVE_PATTERNS = [
   /authorization/i,
   /cookie/i,
   /daraja/i,
+  /mpesa_sandbox_/i,
   /cloudinary.*secret/i,
 ];
 
