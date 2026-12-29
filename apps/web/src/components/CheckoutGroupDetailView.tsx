@@ -16,6 +16,7 @@ import {
   fetchCheckoutGroupClient,
 } from '../lib/orders-api';
 import { ConfirmDialog } from './ui/ConfirmDialog';
+import { BuyerFulfillmentPanel } from './BuyerFulfillmentPanel';
 import { CheckoutGroupPaymentPanel } from './CheckoutGroupPaymentPanel';
 import { ErrorState } from './ui/States';
 import { Badge, type BadgeTone } from './ui/StatusBadge';
@@ -271,6 +272,19 @@ export function CheckoutGroupDetailView({
                       </div>
                     ))}
                   </div>
+
+                  {(vo.status === 'PAID' ||
+                    vo.status === 'PROCESSING' ||
+                    vo.status === 'COMPLETED' ||
+                    vo.fulfillmentSummary != null) && (
+                    <BuyerFulfillmentPanel
+                      vendorOrderId={vo.id}
+                      onOrderUpdated={async () => {
+                        const refreshed = await fetchCheckoutGroupClient(group.id);
+                        setGroup(refreshed);
+                      }}
+                    />
+                  )}
                 </article>
               );
             })}

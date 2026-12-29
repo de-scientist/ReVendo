@@ -7,6 +7,7 @@ import { formatKes } from '../lib/format';
 import { listVendorOrdersClient } from '../lib/orders-api';
 import { EmptyState, ErrorState } from './ui/States';
 import { Badge, type BadgeTone } from './ui/StatusBadge';
+import { VendorFulfillmentPanel } from './VendorFulfillmentPanel';
 
 const VENDOR_ORDER_BADGES: Record<VendorOrderStatus, { label: string; tone: BadgeTone }> = {
   AWAITING_PAYMENT: { label: 'Awaiting Payment', tone: 'warning' },
@@ -116,6 +117,18 @@ export function VendorOrdersView({
                   </div>
                 ))}
               </div>
+
+              {(vo.status === 'PAID' ||
+                vo.status === 'PROCESSING' ||
+                vo.status === 'COMPLETED' ||
+                vo.fulfillmentSummary != null) && (
+                <VendorFulfillmentPanel
+                  vendorOrderId={vo.id}
+                  onOrderUpdated={async () => {
+                    await loadPage(orders.page);
+                  }}
+                />
+              )}
             </article>
           );
         })}
