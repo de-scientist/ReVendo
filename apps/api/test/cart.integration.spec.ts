@@ -149,7 +149,7 @@ describe('Phase 6.1 Cart Foundation (PostgreSQL + HTTP)', () => {
     return { csrfToken: body.csrfToken, csrfCookie: cookiePair };
   }
 
-  async function createAuthenticatedUser(prefix: string) {
+  async function createAuthenticatedUser(prefix: string, role: UserRole = UserRole.USER) {
     const suffix = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     const email = `${prefix}_${suffix}@revendo.ke`;
     createdEmails.push(email);
@@ -159,7 +159,7 @@ describe('Phase 6.1 Cart Foundation (PostgreSQL + HTTP)', () => {
         email,
         passwordHash,
         displayName: `User ${prefix}`,
-        role: UserRole.USER,
+        role,
         status: UserStatus.ACTIVE,
         emailVerifiedAt: new Date(),
       },
@@ -571,5 +571,242 @@ describe('Phase 6.1 Cart Foundation (PostgreSQL + HTTP)', () => {
     const conflicts = results.filter((r) => r.status === 409).length;
     expect(successes).toBe(2);
     expect(conflicts).toBe(2);
+  });
+
+  describe('Phase 6.2 Cart Validation & Price Acknowledgement (PostgreSQL + HTTP)', () => {
+    it('detects price increase and decrease, excludes from subtotal, and persists acknowledgement with automatic invalidation on subsequent change', async () => {
+      const { sessionCookie } = await createAuthenticatedUser('p62_price_buyer');
+      const { offer } = await createEligibleVendorAndOffer({
+        prefix: 'p62_price_v',
+        stockQuantity: 5,
+        priceMinor: 10000000n,
+      });
+      const csrf = await issueCsrf();
+      const headers = {
+        'Content-Type': 'application/json',
+        Cookie: `${sessionCookie}; ${csrf.csrfCookie}`,
+        'X-CSRF-Token': csrf.csrfToken,
+        Origin: 'http://localhost:3000',
+      };
+
+      const addRes = await fetch(`${baseUrl}/cart/items`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ productOfferId: offer.id, quantity: 2 }),
+      });
+      expect(addRes.status).toBe(200);
+      const initialCart = CartResponseSchema.parse(await addRes.json());
+      const itemId = initialCart.items[0].id;
+      expect(initialCart.items[0].observedUnitPriceMinor).toBe('10000000');
+      expect(initialCart.eligibleMerchandiseSubtotalMinor).toBe('20000000');
+
+      // Price increases
+      await prisma.productOffer.update({
+        where: { id: offer.id },
+        data: { priceMinor: 12000000n },
+      });
+
+      const validateIncRes = await fetch(`${baseUrl}/cart/validate`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({}),
+      });
+      expect(validateIncRes.status).toBe(200);
+      const afterInc = CartResponseSchema.parse(await validateIncRes.json());
+      expect(afterInc.items[0].validationStatus).toBe('PRICE_CHANGED');
+      expect(afterInc.items[0].priceChangeDirection).toBe('INCREASED');
+      expect(afterInc.items[0].previousUnitPriceMinor).toBe('10000000');
+      expect(afterInc.items[0].currentUnitPriceMinor).toBe('12000000');
+      expect(afterInc.eligibleMerchandiseSubtotalMinor).toBe('0');
+      expect(afterInc.requiresBuyerAction).toBe(true);
+
+      // Stale expectedUnitPriceMinor is rejected (409)
+      const staleAckRes = await fetch(`${baseUrl}/cart/items/${itemId}/acknowledge-price`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ expectedUnitPriceMinor: '10000000' }),
+      });
+      expect(staleAckRes.status).toBe(409);
+
+      // Valid acknowledgement
+      const ackRes = await fetch(`${baseUrl}/cart/items/${itemId}/acknowledge-price`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ expectedUnitPriceMinor: '12000000' }),
+      });
+      expect(ackRes.status).toBe(200);
+      const ackCart = CartResponseSchema.parse(await ackRes.json());
+      expect(ackCart.items[0].validationStatus).toBe('VALID');
+      expect(ackCart.items[0].priceChanged).toBe(false);
+      expect(ackCart.items[0].observedUnitPriceMinor).toBe('12000000');
+      expect(ackCart.items[0].priceAcknowledgedAt).not.toBeNull();
+      expect(ackCart.eligibleMerchandiseSubtotalMinor).toBe('24000000');
+
+      // Idempotent repeated acknowledgement
+      const repeatAckRes = await fetch(`${baseUrl}/cart/items/${itemId}/acknowledge-price`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({}),
+      });
+      expect(repeatAckRes.status).toBe(200);
+
+      // Subsequent price decrease automatically invalidates prior acknowledgement
+      await prisma.productOffer.update({
+        where: { id: offer.id },
+        data: { priceMinor: 9500000n },
+      });
+
+      const getAfterDecRes = await fetch(`${baseUrl}/cart`, {
+        headers: { Cookie: sessionCookie },
+      });
+      expect(getAfterDecRes.status).toBe(200);
+      const afterDec = CartResponseSchema.parse(await getAfterDecRes.json());
+      expect(afterDec.items[0].validationStatus).toBe('PRICE_CHANGED');
+      expect(afterDec.items[0].priceChangeDirection).toBe('DECREASED');
+      expect(afterDec.items[0].previousUnitPriceMinor).toBe('12000000');
+      expect(afterDec.items[0].currentUnitPriceMinor).toBe('9500000');
+      expect(afterDec.eligibleMerchandiseSubtotalMinor).toBe('0');
+    });
+
+    it('detects stock reduction and offer suspension, and blocks acknowledging suspended offers', async () => {
+      const { sessionCookie } = await createAuthenticatedUser('p62_stock_buyer');
+      const { offer } = await createEligibleVendorAndOffer({
+        prefix: 'p62_stock_v',
+        stockQuantity: 4,
+        priceMinor: 8000000n,
+      });
+      const csrf = await issueCsrf();
+      const headers = {
+        'Content-Type': 'application/json',
+        Cookie: `${sessionCookie}; ${csrf.csrfCookie}`,
+        'X-CSRF-Token': csrf.csrfToken,
+        Origin: 'http://localhost:3000',
+      };
+
+      const addRes = await fetch(`${baseUrl}/cart/items`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ productOfferId: offer.id, quantity: 3 }),
+      });
+      const cart = CartResponseSchema.parse(await addRes.json());
+      const itemId = cart.items[0].id;
+
+      // Reduce stock below requested quantity
+      await prisma.productOffer.update({
+        where: { id: offer.id },
+        data: { stockQuantity: 2 },
+      });
+
+      const validateStockRes = await fetch(`${baseUrl}/cart/validate`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({}),
+      });
+      const stockCart = CartResponseSchema.parse(await validateStockRes.json());
+      expect(stockCart.items[0].validationStatus).toBe('INSUFFICIENT_STOCK');
+      expect(stockCart.items[0].availableStock).toBe(2);
+      expect(stockCart.eligibleMerchandiseSubtotalMinor).toBe('0');
+
+      // Suspend offer
+      await prisma.productOffer.update({
+        where: { id: offer.id },
+        data: { status: ProductOfferStatus.SUSPENDED },
+      });
+
+      const ackSuspendedRes = await fetch(`${baseUrl}/cart/items/${itemId}/acknowledge-price`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({}),
+      });
+      expect(ackSuspendedRes.status).toBe(409);
+
+      const validateSuspendedRes = await fetch(`${baseUrl}/cart/validate`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({}),
+      });
+      const suspendedCart = CartResponseSchema.parse(await validateSuspendedRes.json());
+      expect(suspendedCart.items[0].validationStatus).toBe('OFFER_UNAVAILABLE');
+      expect(suspendedCart.items[0].issueCodes).toEqual(
+        expect.arrayContaining(['OFFER_INACTIVE', 'INSUFFICIENT_STOCK']),
+      );
+    });
+
+    it('enforces ownership, vendor capability boundaries, and CSRF on validation and acknowledgement endpoints', async () => {
+      const buyerA = await createAuthenticatedUser('p62_owner_a');
+      const buyerB = await createAuthenticatedUser('p62_owner_b');
+      const { user: vendorUser, sessionCookie: vendorCookie } = await createAuthenticatedUser('p62_vendor_only');
+      const { offer } = await createEligibleVendorAndOffer({
+        prefix: 'p62_own_v',
+        stockQuantity: 3,
+      });
+
+      const csrfA = await issueCsrf();
+      const addRes = await fetch(`${baseUrl}/cart/items`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: `${buyerA.sessionCookie}; ${csrfA.csrfCookie}`,
+          'X-CSRF-Token': csrfA.csrfToken,
+          Origin: 'http://localhost:3000',
+        },
+        body: JSON.stringify({ productOfferId: offer.id, quantity: 1 }),
+      });
+      const cartA = CartResponseSchema.parse(await addRes.json());
+      const itemId = cartA.items[0].id;
+
+      // Missing CSRF on validate -> 403
+      const noCsrfValidate = await fetch(`${baseUrl}/cart/validate`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: buyerA.sessionCookie,
+        },
+        body: JSON.stringify({}),
+      });
+      expect(noCsrfValidate.status).toBe(403);
+
+      // Buyer B cannot acknowledge Buyer A's item -> 404
+      const csrfB = await issueCsrf();
+      const ackB = await fetch(`${baseUrl}/cart/items/${itemId}/acknowledge-price`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: `${buyerB.sessionCookie}; ${csrfB.csrfCookie}`,
+          'X-CSRF-Token': csrfB.csrfToken,
+          Origin: 'http://localhost:3000',
+        },
+        body: JSON.stringify({}),
+      });
+      expect(ackB.status).toBe(404);
+
+      // Vendor user cannot acknowledge or manipulate Buyer A's cart item -> 404
+      const csrfV = await issueCsrf();
+      const ackVendor = await fetch(`${baseUrl}/cart/items/${itemId}/acknowledge-price`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: `${vendorCookie}; ${csrfV.csrfCookie}`,
+          'X-CSRF-Token': csrfV.csrfToken,
+          Origin: 'http://localhost:3000',
+        },
+        body: JSON.stringify({}),
+      });
+      expect(ackVendor.status).toBe(404);
+      expect(vendorUser.id).not.toBe(buyerA.user.id);
+
+      // Unauthenticated user cannot validate -> 401
+      const unauthValidate = await fetch(`${baseUrl}/cart/validate`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: csrfV.csrfCookie,
+          'X-CSRF-Token': csrfV.csrfToken,
+          Origin: 'http://localhost:3000',
+        },
+        body: JSON.stringify({}),
+      });
+      expect(unauthValidate.status).toBe(401);
+    });
   });
 });

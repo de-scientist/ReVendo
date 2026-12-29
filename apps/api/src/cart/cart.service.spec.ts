@@ -21,7 +21,12 @@ import { MAX_CART_ITEM_QUANTITY } from '@revendo/contracts';
 import { OwnershipService } from '../authorization/ownership.service';
 import type { AppEnv } from '../config/env';
 import type { PrismaService } from '../database/prisma.service';
-import { CartRepository, type CartWithItemsRecord } from './cart.repository';
+import {
+  CartRepository,
+  type CartItemWithOfferRecord,
+  type CartWithItemsRecord,
+} from './cart.repository';
+import { CartValidationService } from './cart-validation.service';
 import { CartService } from './cart.service';
 
 const NOW = new Date('2026-12-29T12:00:00.000Z');
@@ -32,6 +37,7 @@ function makeCartRecord(overrides: Partial<CartWithItemsRecord> = {}): CartWithI
   return {
     id: 'cart_1',
     userId: 'user_1',
+    user: { status: UserStatus.ACTIVE },
     currency: 'KES',
     status: CartStatus.ACTIVE,
     expiresAt: FUTURE,
@@ -42,12 +48,20 @@ function makeCartRecord(overrides: Partial<CartWithItemsRecord> = {}): CartWithI
   };
 }
 
-function makeCartItemRecord(quantity = 2, stockQuantity = 5, offerStatus: ProductOfferStatus = ProductOfferStatus.ACTIVE) {
+function makeCartItemRecord(
+  quantity = 2,
+  stockQuantity = 5,
+  offerStatus: ProductOfferStatus = ProductOfferStatus.ACTIVE,
+  observedUnitPriceMinor: bigint | null = 12500000n,
+): CartItemWithOfferRecord {
   return {
     id: 'item_1',
     cartId: 'cart_1',
     productOfferId: 'offer_1',
     quantity,
+    observedUnitPriceMinor,
+    priceObservedAt: NOW,
+    priceAcknowledgedAt: null,
     createdAt: NOW,
     updatedAt: NOW,
     productOffer: {
@@ -128,6 +142,7 @@ describe('CartService (unit)', () => {
       markCartExpired: jest.fn(),
       touchCartExpiry: jest.fn(),
       lockCartRow: jest.fn(),
+      lockOfferForShare: jest.fn(),
       findEligibleOffer: jest.fn(),
       findCartItemInCart: jest.fn(),
       findOwnedCartItem: jest.fn(),
@@ -138,6 +153,8 @@ describe('CartService (unit)', () => {
       repo,
       new OwnershipService(),
       env,
+      undefined,
+      new CartValidationService(),
     );
   });
 
@@ -289,5 +306,161 @@ describe('CartService (unit)', () => {
     const res = await service.clearCart('user_1');
     expect(txMock.cartItem.deleteMany).toHaveBeenCalledWith({ where: { cartId: 'cart_1' } });
     expect(res.itemCount).toBe(0);
+  });
+
+  describe('Phase 6.2 Cart Validation & Price Acknowledgement', () => {
+    const validator = new CartValidationService();
+
+    it('validates an empty cart as valid with zero subtotal', async () => {
+      const empty = makeCartRecord({ items: [] });
+      repo.findActiveCartByUserId.mockResolvedValue(empty);
+
+      const res = await service.validateCart('user_1');
+      expect(res.itemCount).toBe(0);
+      expect(res.eligibleItemCount).toBe(0);
+      expect(res.excludedItemCount).toBe(0);
+      expect(res.eligibleMerchandiseSubtotalMinor).toBe('0');
+      expect(res.isCartValid).toBe(true);
+      expect(res.requiresBuyerAction).toBe(false);
+    });
+
+    it('detects price increase, excludes item from eligible subtotal, and requires acknowledgement', () => {
+      const item = makeCartItemRecord(2, 5, ProductOfferStatus.ACTIVE, 10000000n);
+      item.productOffer.priceMinor = 12500000n;
+      const cart = makeCartRecord({ items: [item] });
+
+      const res = validator.validateCartRecord(cart, NOW);
+      expect(res.items[0].validationStatus).toBe('PRICE_CHANGED');
+      expect(res.items[0].priceChanged).toBe(true);
+      expect(res.items[0].priceChangeDirection).toBe('INCREASED');
+      expect(res.items[0].previousUnitPriceMinor).toBe('10000000');
+      expect(res.items[0].currentUnitPriceMinor).toBe('12500000');
+      expect(res.items[0].requiresPriceAcknowledgement).toBe(true);
+      expect(res.items[0].issueCodes).toEqual(['PRICE_INCREASED']);
+      expect(res.items[0].isEligibleForCheckout).toBe(false);
+      expect(res.eligibleItemCount).toBe(0);
+      expect(res.excludedItemCount).toBe(1);
+      expect(res.eligibleMerchandiseSubtotalMinor).toBe('0');
+      expect(res.requiresBuyerAction).toBe(true);
+    });
+
+    it('detects price decrease and excludes item until acknowledged', () => {
+      const item = makeCartItemRecord(2, 5, ProductOfferStatus.ACTIVE, 15000000n);
+      item.productOffer.priceMinor = 12500000n;
+      const cart = makeCartRecord({ items: [item] });
+
+      const res = validator.validateCartRecord(cart, NOW);
+      expect(res.items[0].validationStatus).toBe('PRICE_CHANGED');
+      expect(res.items[0].priceChanged).toBe(true);
+      expect(res.items[0].priceChangeDirection).toBe('DECREASED');
+      expect(res.items[0].issueCodes).toEqual(['PRICE_DECREASED']);
+      expect(res.items[0].requiresPriceAcknowledgement).toBe(true);
+      expect(res.eligibleMerchandiseSubtotalMinor).toBe('0');
+    });
+
+    it('detects out-of-stock, insufficient stock, and all 7 eligibility chain failures without hiding secondary issues', () => {
+      const suspendedVendorItem = makeCartItemRecord(3, 2, ProductOfferStatus.ACTIVE, 10000000n);
+      suspendedVendorItem.id = 'item_vendor';
+      suspendedVendorItem.productOffer.priceMinor = 12000000n;
+      suspendedVendorItem.productOffer.sellerProfile.status = SellerStatus.SUSPENDED;
+
+      const inactiveShopItem = makeCartItemRecord(1, 0, ProductOfferStatus.ACTIVE);
+      inactiveShopItem.id = 'item_shop';
+      inactiveShopItem.productOffer.shop.status = ShopStatus.SUSPENDED;
+
+      const archivedProductItem = makeCartItemRecord(1, 5, ProductOfferStatus.ACTIVE);
+      archivedProductItem.id = 'item_prod';
+      archivedProductItem.productOffer.product.status = ProductStatus.ARCHIVED;
+
+      const inactiveBrandItem = makeCartItemRecord(1, 5, ProductOfferStatus.ACTIVE);
+      inactiveBrandItem.id = 'item_brand';
+      inactiveBrandItem.productOffer.product.brand.status = BrandStatus.INACTIVE;
+
+      const inactiveCatItem = makeCartItemRecord(1, 5, ProductOfferStatus.ACTIVE);
+      inactiveCatItem.id = 'item_cat';
+      inactiveCatItem.productOffer.product.category.status = CategoryStatus.ARCHIVED;
+
+      const validItem = makeCartItemRecord(2, 5, ProductOfferStatus.ACTIVE, 12500000n);
+      validItem.id = 'item_valid';
+
+      const cart = makeCartRecord({
+        items: [
+          suspendedVendorItem,
+          inactiveShopItem,
+          archivedProductItem,
+          inactiveBrandItem,
+          inactiveCatItem,
+          validItem,
+        ],
+      });
+
+      const res = validator.validateCartRecord(cart, NOW);
+      expect(res.items[0].validationStatus).toBe('VENDOR_UNAVAILABLE');
+      expect(res.items[0].issueCodes).toEqual(
+        expect.arrayContaining(['VENDOR_UNAVAILABLE', 'INSUFFICIENT_STOCK', 'PRICE_INCREASED']),
+      );
+      expect(res.items[1].validationStatus).toBe('SHOP_UNAVAILABLE');
+      expect(res.items[1].issueCodes).toEqual(
+        expect.arrayContaining(['SHOP_UNAVAILABLE', 'OUT_OF_STOCK']),
+      );
+      expect(res.items[2].validationStatus).toBe('PRODUCT_UNAVAILABLE');
+      expect(res.items[3].validationStatus).toBe('PRODUCT_UNAVAILABLE');
+      expect(res.items[4].validationStatus).toBe('PRODUCT_UNAVAILABLE');
+      expect(res.items[5].validationStatus).toBe('VALID');
+      expect(res.eligibleItemCount).toBe(1);
+      expect(res.excludedItemCount).toBe(5);
+      expect(res.eligibleMerchandiseSubtotalMinor).toBe('25000000');
+    });
+
+    it('detects expired cart and excludes all items from eligible subtotal', async () => {
+      const expiredCart = makeCartRecord({
+        expiresAt: PAST,
+        items: [makeCartItemRecord(2, 5)],
+      });
+      repo.findActiveCartByUserId.mockResolvedValue(expiredCart);
+
+      const res = await service.validateCart('user_1');
+      expect(res.status).toBe(CartStatus.EXPIRED);
+      expect(res.items[0].validationStatus).toBe('CART_EXPIRED');
+      expect(res.eligibleMerchandiseSubtotalMinor).toBe('0');
+      expect(res.requiresBuyerAction).toBe(true);
+    });
+
+    it('acknowledges current server-observed price and rejects stale expectedUnitPriceMinor or unavailable offers', async () => {
+      repo.findOwnedCartItem.mockResolvedValue({
+        id: 'item_1',
+        cartId: 'cart_1',
+        productOfferId: 'offer_1',
+        quantity: 2,
+        cart: { id: 'cart_1', expiresAt: FUTURE },
+      });
+      repo.findEligibleOffer.mockResolvedValue({
+        id: 'offer_1',
+        currency: 'KES',
+        stockQuantity: 5,
+        priceMinor: 14000000n,
+      });
+      txMock.cartItem.updateMany.mockResolvedValue({ count: 1 });
+      const updatedItem = makeCartItemRecord(2, 5, ProductOfferStatus.ACTIVE, 14000000n);
+      updatedItem.productOffer.priceMinor = 14000000n;
+      updatedItem.priceAcknowledgedAt = NOW;
+      txMock.cart.findUniqueOrThrow.mockResolvedValue(makeCartRecord({ items: [updatedItem] }));
+
+      const res = await service.acknowledgeItemPrice('user_1', 'item_1', {
+        expectedUnitPriceMinor: '14000000',
+      });
+      expect(res.items[0].priceChanged).toBe(false);
+      expect(res.items[0].validationStatus).toBe('VALID');
+      expect(res.eligibleMerchandiseSubtotalMinor).toBe('28000000');
+
+      await expect(
+        service.acknowledgeItemPrice('user_1', 'item_1', { expectedUnitPriceMinor: '12500000' }),
+      ).rejects.toBeInstanceOf(ConflictException);
+
+      repo.findEligibleOffer.mockResolvedValue(null);
+      await expect(service.acknowledgeItemPrice('user_1', 'item_1', {})).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+    });
   });
 });
