@@ -16,6 +16,7 @@ import {
   fetchCheckoutGroupClient,
 } from '../lib/orders-api';
 import { ConfirmDialog } from './ui/ConfirmDialog';
+import { CheckoutGroupPaymentPanel } from './CheckoutGroupPaymentPanel';
 import { ErrorState } from './ui/States';
 import { Badge, type BadgeTone } from './ui/StatusBadge';
 
@@ -156,7 +157,9 @@ export function CheckoutGroupDetailView({
               <div className="checkout-quote-title-row">
                 <h2 style={{ margin: 0 }}>{group.orderNumber}</h2>
                 <Badge tone={groupBadge.tone}>{groupBadge.label}</Badge>
-                <Badge tone="neutral">Unpaid</Badge>
+                <Badge tone={group.status === 'PAID' ? 'success' : 'neutral'}>
+                  {group.status === 'PAID' ? 'PAID' : group.paymentStatus}
+                </Badge>
               </div>
               <p className="checkout-quote-meta">
                 Created {formatTimestamp(group.createdAt)} · Inventory reservation expires{' '}
@@ -170,6 +173,14 @@ export function CheckoutGroupDetailView({
               </Link>
             </div>
           </div>
+
+          <CheckoutGroupPaymentPanel
+            checkoutGroupId={group.id}
+            onOrderStatusMayHaveChanged={async () => {
+              const refreshed = await fetchCheckoutGroupClient(group.id);
+              setGroup(refreshed);
+            }}
+          />
 
           <div className="checkout-vendor-groups">
             {group.vendorOrders.map((vo) => {
