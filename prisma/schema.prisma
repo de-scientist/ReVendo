@@ -286,6 +286,46 @@ enum PaymentReconciliationStatus {
   DISMISSED
 }
 
+enum FulfillmentMethod {
+  DELIVERY
+  PICKUP
+}
+
+enum FulfillmentStatus {
+  PENDING
+  PREPARING
+  READY_FOR_HANDOVER
+  IN_TRANSIT
+  OUT_FOR_DELIVERY
+  DELIVERED
+  READY_FOR_PICKUP
+  COLLECTED
+  COMPLETED
+  CANCELLED
+  EXCEPTION
+}
+
+enum FulfillmentExceptionCategory {
+  CARRIER_NO_SHOW
+  DISPATCH_DELAYED
+  BUYER_UNAVAILABLE
+  COLLECTION_VERIFICATION_FAILED
+  INCOMPLETE_ADDRESS
+  GOODS_MISSING
+  GOODS_DAMAGED_OR_INCORRECT
+  BUYER_DISPUTES_RECEIPT
+  HANDOVER_EVIDENCE_INCOMPLETE
+  INVENTORY_STATE_MISMATCH
+  OTHER
+}
+
+enum FulfillmentExceptionStatus {
+  OPEN
+  IN_REVIEW
+  RESOLVED
+  DISMISSED
+}
+
 model User {
   id              String     @id @default(cuid()) @db.VarChar(30)
   email           String     @unique @db.VarChar(255)
@@ -320,6 +360,10 @@ model User {
   vendorOrders              VendorOrder[]
   paymentIntents            PaymentIntent[]
   resolvedReconciliations   PaymentReconciliationRecord[] @relation("PaymentReconciliationResolver")
+  buyerFulfillments         Fulfillment[]       @relation("BuyerFulfillments")
+  fulfillmentEvents         FulfillmentEvent[]  @relation("FulfillmentEventActor")
+  reportedFulfillmentExceptions FulfillmentException[] @relation("FulfillmentExceptionReporter")
+  resolvedFulfillmentExceptions FulfillmentException[] @relation("FulfillmentExceptionResolver")
 
   @@index([role, createdAt])
   @@index([status, createdAt])
@@ -343,6 +387,7 @@ model SellerProfile {
   checkoutQuoteItems   CheckoutQuoteItem[]
   vendorOrders         VendorOrder[]
   orderItems           OrderItem[]
+  fulfillments         Fulfillment[]
 
   @@index([status, createdAt])
 }
@@ -381,6 +426,7 @@ model Shop {
   checkoutQuoteItems   CheckoutQuoteItem[]
   vendorOrders         VendorOrder[]
   orderItems           OrderItem[]
+  fulfillments         Fulfillment[]
 
   @@index([status, createdAt])
   @@index([status, county, town])
@@ -986,6 +1032,7 @@ model CheckoutGroup {
   paymentIntent      PaymentIntent?
   paymentAllocations PaymentAllocation[]
   reconciliations    PaymentReconciliationRecord[]
+  fulfillments       Fulfillment[]
 
   @@index([buyerUserId, createdAt])
   @@index([buyerUserId, status, createdAt])
@@ -1027,6 +1074,7 @@ model VendorOrder {
   reservations        InventoryReservation[]
   statusHistory       OrderStatusHistory[]
   paymentAllocations  PaymentAllocation[]
+  fulfillment         Fulfillment?
 
   @@unique([checkoutGroupId, shopId])
   @@index([checkoutGroupId])
@@ -1311,4 +1359,119 @@ model PaymentReconciliationRecord {
   @@index([paymentIntentId])
   @@index([checkoutGroupId])
   @@index([providerTransactionRef])
+}
+
+model Fulfillment {
+  id                            String            @id @default(cuid()) @db.VarChar(30)
+  fulfillmentNumber             String            @unique @db.VarChar(45)
+  vendorOrderId                 String            @unique @db.VarChar(30)
+  vendorOrder                   VendorOrder       @relation(fields: [vendorOrderId], references: [id], onDelete: Restrict)
+  checkoutGroupId               String            @db.VarChar(30)
+  checkoutGroup                 CheckoutGroup     @relation(fields: [checkoutGroupId], references: [id], onDelete: Restrict)
+  buyerUserId                   String            @db.VarChar(30)
+  buyerUser                     User              @relation("BuyerFulfillments", fields: [buyerUserId], references: [id], onDelete: Restrict)
+  sellerProfileId               String            @db.VarChar(30)
+  sellerProfile                 SellerProfile     @relation(fields: [sellerProfileId], references: [id], onDelete: Restrict)
+  shopId                        String            @db.VarChar(30)
+  shop                          Shop              @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  method                        FulfillmentMethod
+  status                        FulfillmentStatus @default(PENDING)
+  previousStatusBeforeException FulfillmentStatus?
+  deliveryAddressSnapshot       Json?
+  pickupLocationSnapshot        Json?
+  carrierName                   String?           @db.VarChar(120)
+  carrierContact                String?           @db.VarChar(40)
+  trackingReference             String?           @db.VarChar(120)
+  handoverEvidenceRef           String?           @db.VarChar(255)
+  inventoryConsumedAt           DateTime?
+  preparedAt                    DateTime?
+  readyAt                       DateTime?
+  dispatchedAt                  DateTime?
+  handedOverAt                  DateTime?
+  deliveredAt                   DateTime?
+  collectedAt                   DateTime?
+  buyerConfirmedAt              DateTime?
+  completedAt                   DateTime?
+  cancelledAt                   DateTime?
+  cancellationReason            String?           @db.VarChar(255)
+  createdAt                     DateTime          @default(now())
+  updatedAt                     DateTime          @updatedAt
+
+  events                  FulfillmentEvent[]
+  collectionVerifications CollectionVerification[]
+  exceptions              FulfillmentException[]
+
+  @@index([checkoutGroupId])
+  @@index([buyerUserId, status, createdAt])
+  @@index([sellerProfileId, status, createdAt])
+  @@index([shopId, status, createdAt])
+  @@index([status, method, createdAt])
+}
+
+model FulfillmentEvent {
+  id                 String             @id @default(cuid()) @db.VarChar(30)
+  fulfillmentId      String             @db.VarChar(30)
+  fulfillment        Fulfillment        @relation(fields: [fulfillmentId], references: [id], onDelete: Restrict)
+  vendorOrderId      String             @db.VarChar(30)
+  actorId            String?            @db.VarChar(30)
+  actor              User?              @relation("FulfillmentEventActor", fields: [actorId], references: [id], onDelete: SetNull)
+  actorType          String             @db.VarChar(20)
+  eventType          String             @db.VarChar(60)
+  fromStatus         FulfillmentStatus?
+  toStatus           FulfillmentStatus
+  verificationMethod String?            @db.VarChar(40)
+  evidenceReference  String?            @db.VarChar(255)
+  trackingReference  String?            @db.VarChar(120)
+  correlationId      String?            @db.VarChar(64)
+  metadata           Json?
+  createdAt          DateTime           @default(now())
+
+  @@index([fulfillmentId, createdAt])
+  @@index([vendorOrderId, createdAt])
+  @@index([actorId, createdAt])
+}
+
+model CollectionVerification {
+  id            String      @id @default(cuid()) @db.VarChar(30)
+  fulfillmentId String      @db.VarChar(30)
+  fulfillment   Fulfillment @relation(fields: [fulfillmentId], references: [id], onDelete: Restrict)
+  vendorOrderId String      @db.VarChar(30)
+  tokenHash     String      @unique @db.VarChar(128)
+  expiresAt     DateTime
+  usedAt        DateTime?
+  usedByActorId String?     @db.VarChar(30)
+  attemptCount  Int         @default(0)
+  maxAttempts   Int         @default(5)
+  lastAttemptAt DateTime?
+  revokedAt     DateTime?
+  createdAt     DateTime    @default(now())
+
+  @@index([fulfillmentId, createdAt])
+  @@index([vendorOrderId, usedAt])
+  @@index([expiresAt])
+}
+
+model FulfillmentException {
+  id                        String                       @id @default(cuid()) @db.VarChar(30)
+  fulfillmentId             String                       @db.VarChar(30)
+  fulfillment               Fulfillment                  @relation(fields: [fulfillmentId], references: [id], onDelete: Restrict)
+  vendorOrderId             String                       @db.VarChar(30)
+  reportedByUserId          String                       @db.VarChar(30)
+  reportedByUser            User                         @relation("FulfillmentExceptionReporter", fields: [reportedByUserId], references: [id], onDelete: Restrict)
+  reportedByActorType       String                       @db.VarChar(20)
+  category                  FulfillmentExceptionCategory
+  status                    FulfillmentExceptionStatus   @default(OPEN)
+  description               String                       @db.VarChar(1000)
+  evidenceReference         String?                      @db.VarChar(255)
+  previousFulfillmentStatus FulfillmentStatus
+  resolvedByUserId          String?                      @db.VarChar(30)
+  resolvedByUser            User?                        @relation("FulfillmentExceptionResolver", fields: [resolvedByUserId], references: [id], onDelete: SetNull)
+  resolutionNote            String?                      @db.VarChar(500)
+  resolvedAt                DateTime?
+  createdAt                 DateTime                     @default(now())
+  updatedAt                 DateTime                     @updatedAt
+
+  @@index([fulfillmentId, createdAt])
+  @@index([vendorOrderId, createdAt])
+  @@index([status, createdAt])
 }

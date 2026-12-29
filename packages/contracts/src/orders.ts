@@ -112,6 +112,33 @@ export const OrderItemSnapshotSchema = z
   .strict();
 export type OrderItemSnapshot = z.infer<typeof OrderItemSnapshotSchema>;
 
+export const VendorOrderFulfillmentSummarySchema = z
+  .object({
+    id: z.string().min(1),
+    fulfillmentNumber: z.string().min(1),
+    method: z.enum(['DELIVERY', 'PICKUP']),
+    status: z.enum([
+      'PENDING',
+      'PREPARING',
+      'READY_FOR_HANDOVER',
+      'IN_TRANSIT',
+      'OUT_FOR_DELIVERY',
+      'DELIVERED',
+      'READY_FOR_PICKUP',
+      'COLLECTED',
+      'COMPLETED',
+      'CANCELLED',
+      'EXCEPTION',
+    ]),
+    trackingReference: z.string().nullable(),
+    inventoryConsumed: z.boolean(),
+    updatedAt: z.string().datetime({ offset: true }),
+  })
+  .strict();
+export type VendorOrderFulfillmentSummary = z.infer<
+  typeof VendorOrderFulfillmentSummarySchema
+>;
+
 export const VendorOrderDetailSchema = z
   .object({
     id: z.string().min(1),
@@ -138,6 +165,7 @@ export const VendorOrderDetailSchema = z
     expiredAt: z.string().datetime({ offset: true }).nullable(),
     createdAt: z.string().datetime({ offset: true }),
     updatedAt: z.string().datetime({ offset: true }),
+    fulfillmentSummary: VendorOrderFulfillmentSummarySchema.nullable().optional(),
     items: z.array(OrderItemSnapshotSchema).min(1),
   })
   .strict();
