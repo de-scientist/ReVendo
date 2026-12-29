@@ -386,6 +386,17 @@ model User {
   disputeEvents                 DisputeEvent[]         @relation("DisputeEventActor")
   resolvedDisputes              DisputeResolution[]    @relation("DisputeResolver")
   authorizedInventoryAdjustments InventoryAdjustment[] @relation("InventoryAdjustmentAuthorizer")
+  createdFinancialAccounts      FinancialAccount[]     @relation("FinancialAccountCreator")
+  updatedFinancialAccounts      FinancialAccount[]     @relation("FinancialAccountUpdater")
+  createdJournalEntries         JournalEntry[]         @relation("JournalEntryCreator")
+  resolvedFinancialReconciliations FinancialReconciliationRecord[] @relation("FinancialReconciliationResolver")
+  createdFinancialHolds         FinancialHold[]        @relation("FinancialHoldCreator")
+  releasedFinancialHolds        FinancialHold[]        @relation("FinancialHoldReleaser")
+  createdSettlements            VendorSettlement[]     @relation("SettlementCreator")
+  approvedSettlements           VendorSettlement[]     @relation("SettlementApprover")
+  rejectedSettlements           VendorSettlement[]     @relation("SettlementRejector")
+  createdPayoutInstructions     PayoutInstruction[]    @relation("PayoutInstructionCreator")
+  financialAuditLogs            FinancialAuditLog[]    @relation("FinancialAuditActor")
 
   @@index([role, createdAt])
   @@index([status, createdAt])
@@ -414,6 +425,9 @@ model SellerProfile {
   returnRequests       ReturnRequest[]
   refunds              Refund[]
   disputes             Dispute[]
+  journalLines         JournalLine[]
+  financialHolds       FinancialHold[]
+  settlements          VendorSettlement[]
 
   @@index([status, createdAt])
 }
@@ -456,6 +470,7 @@ model Shop {
   returnRequests       ReturnRequest[]
   refunds              Refund[]
   disputes             Dispute[]
+  settlements          VendorSettlement[]
 
   @@index([status, createdAt])
   @@index([status, county, town])
@@ -1072,6 +1087,7 @@ model CheckoutGroup {
   returnRequests     ReturnRequest[]
   refunds            Refund[]
   disputes           Dispute[]
+  journalLines       JournalLine[]
 
   @@index([buyerUserId, createdAt])
   @@index([buyerUserId, status, createdAt])
@@ -1117,6 +1133,9 @@ model VendorOrder {
   returnRequests      ReturnRequest[]
   refunds             Refund[]
   disputes            Dispute[]
+  journalLines        JournalLine[]
+  financialHolds      FinancialHold[]
+  settlementItems     SettlementItem[]
 
   @@unique([checkoutGroupId, shopId])
   @@index([checkoutGroupId])
@@ -1369,6 +1388,8 @@ model PaymentAllocation {
 
   refunds              Refund[]
   refundAuthorizations RefundAuthorization[]
+  journalLines         JournalLine[]
+  settlementItems      SettlementItem[]
 
   @@unique([paymentIntentId, vendorOrderId])
   @@index([checkoutGroupId])
@@ -1900,6 +1921,7 @@ model Refund {
   events          RefundEvent[]
   reconciliations RefundReconciliationRecord[]
   disputes        Dispute[]
+  journalLines    JournalLine[]
 
   @@index([checkoutGroupId])
   @@index([vendorOrderId, status, createdAt])
@@ -2161,4 +2183,382 @@ model InventoryAdjustment {
   @@index([productOfferId, createdAt])
   @@index([returnRequestId])
   @@index([returnItemId])
+}
+
+// =========================================================================
+// Phase 6.8: Financial Ledger, Commission Accounting & Settlement
+// =========================================================================
+
+enum FinancialAccountType {
+  ASSET
+  LIABILITY
+  EQUITY
+  REVENUE
+  EXPENSE
+}
+
+enum NormalBalance {
+  DEBIT
+  CREDIT
+}
+
+enum AccountManagementType {
+  SYSTEM_MANAGED
+  MANUAL
+}
+
+enum JournalEntryStatus {
+  DRAFT
+  POSTED
+  CANCELLED
+}
+
+enum JournalReconciliationStatus {
+  NOT_APPLICABLE
+  UNRECONCILED
+  RECONCILED
+  DISCREPANCY
+}
+
+enum FinancialSourceDomain {
+  PAYMENT
+  COMMISSION
+  VENDOR_PAYABLE
+  REFUND
+  SETTLEMENT
+  REVERSAL
+  ADJUSTMENT
+  RECONCILIATION
+}
+
+enum FinancialReconciliationType {
+  PAYMENT_PROVIDER_TO_RECORD
+  PAYMENT_ALLOCATION_TO_LEDGER
+  REFUND_PROVIDER_TO_RECORD
+  REFUND_TO_LEDGER
+  VENDOR_PAYABLE_TO_SETTLEMENT
+  SETTLEMENT_TO_PAYOUT
+}
+
+enum FinancialReconciliationStatus {
+  MATCHED
+  PENDING
+  MISMATCH
+  UNKNOWN
+  RECONCILIATION_REQUIRED
+  RESOLVED
+  MANUAL_REVIEW_REQUIRED
+}
+
+enum FinancialHoldReason {
+  PENDING_BUYER_CONFIRMATION
+  ACTIVE_RETURN_REQUEST
+  OPEN_DISPUTE
+  REFUND_AUTHORIZATION
+  PAYMENT_RECONCILIATION_MISMATCH
+  FRAUD_SECURITY_REVIEW
+  VENDOR_SUSPENSION
+  ADMINISTRATIVE_REVIEW
+}
+
+enum FinancialHoldScope {
+  VENDOR_ORDER
+  SELLER_PROFILE
+  SETTLEMENT
+}
+
+enum FinancialHoldStatus {
+  ACTIVE
+  RELEASED
+  CANCELLED
+}
+
+enum SettlementStatus {
+  DRAFT
+  CALCULATED
+  PENDING_APPROVAL
+  APPROVED
+  READY_FOR_EXECUTION
+  REJECTED
+  CANCELLED
+  BLOCKED
+  RECONCILIATION_REQUIRED
+  PAID
+  FAILED
+}
+
+enum PayoutProvider {
+  SIMULATION
+  MPESA_B2C
+  BANK_TRANSFER
+}
+
+enum PayoutInstructionStatus {
+  CREATED
+  SUBMITTED
+  CONFIRMED
+  FAILED
+  REQUIRES_RECONCILIATION
+}
+
+model FinancialAccount {
+  id              String                @id @default(cuid()) @db.VarChar(30)
+  code            String                @unique @db.VarChar(40)
+  name            String                @db.VarChar(120)
+  accountType     FinancialAccountType
+  normalBalance   NormalBalance
+  currency        String                @default("KES") @db.VarChar(3)
+  isActive        Boolean               @default(true)
+  managementType  AccountManagementType @default(SYSTEM_MANAGED)
+  parentAccountId String?               @db.VarChar(30)
+  parentAccount   FinancialAccount?     @relation("FinancialAccountHierarchy", fields: [parentAccountId], references: [id], onDelete: Restrict)
+  childAccounts   FinancialAccount[]    @relation("FinancialAccountHierarchy")
+  description     String?               @db.VarChar(500)
+  createdByUserId String?               @db.VarChar(30)
+  createdByUser   User?                 @relation("FinancialAccountCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  updatedByUserId String?               @db.VarChar(30)
+  updatedByUser   User?                 @relation("FinancialAccountUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+
+  journalLines JournalLine[]
+
+  @@index([accountType, isActive])
+  @@index([parentAccountId])
+}
+
+model JournalEntry {
+  id                     String                      @id @default(cuid()) @db.VarChar(30)
+  journalRef             String                      @unique @db.VarChar(45)
+  status                 JournalEntryStatus          @default(DRAFT)
+  accountingDate         DateTime
+  sourceDomain           FinancialSourceDomain
+  sourceRecordId         String                      @db.VarChar(45)
+  sourceEventRef         String                      @db.VarChar(120)
+  currency               String                      @default("KES") @db.VarChar(3)
+  description            String                      @db.VarChar(500)
+  idempotencyKey         String                      @unique @db.VarChar(160)
+  correlationId          String?                     @db.VarChar(80)
+  reversesJournalEntryId String?                     @unique @db.VarChar(30)
+  reversesJournalEntry   JournalEntry?               @relation("JournalEntryReversal", fields: [reversesJournalEntryId], references: [id], onDelete: Restrict)
+  reversedByJournalEntry JournalEntry?               @relation("JournalEntryReversal")
+  createdByActorType     String                      @db.VarChar(30)
+  createdByUserId        String?                     @db.VarChar(30)
+  createdByUser          User?                       @relation("JournalEntryCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  postedAt               DateTime?
+  cancelledAt            DateTime?
+  cancellationReason     String?                     @db.VarChar(500)
+  reconciliationStatus   JournalReconciliationStatus @default(NOT_APPLICABLE)
+  metadata               Json?
+  createdAt              DateTime                    @default(now())
+  updatedAt              DateTime                    @updatedAt
+
+  lines           JournalLine[]
+  settlementItems SettlementItem[]
+
+  @@index([status, accountingDate])
+  @@index([sourceDomain, sourceRecordId])
+  @@index([correlationId])
+  @@index([postedAt])
+}
+
+model JournalLine {
+  id                  String             @id @default(cuid()) @db.VarChar(30)
+  journalEntryId      String             @db.VarChar(30)
+  journalEntry        JournalEntry       @relation(fields: [journalEntryId], references: [id], onDelete: Restrict)
+  lineNumber          Int
+  accountId           String             @db.VarChar(30)
+  account             FinancialAccount   @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  debitMinor          BigInt             @default(0)
+  creditMinor         BigInt             @default(0)
+  currency            String             @default("KES") @db.VarChar(3)
+  description         String             @db.VarChar(300)
+  sellerProfileId     String?            @db.VarChar(30)
+  sellerProfile       SellerProfile?     @relation(fields: [sellerProfileId], references: [id], onDelete: Restrict)
+  checkoutGroupId     String?            @db.VarChar(30)
+  checkoutGroup       CheckoutGroup?     @relation(fields: [checkoutGroupId], references: [id], onDelete: Restrict)
+  vendorOrderId       String?            @db.VarChar(30)
+  vendorOrder         VendorOrder?       @relation(fields: [vendorOrderId], references: [id], onDelete: Restrict)
+  paymentAllocationId String?            @db.VarChar(30)
+  paymentAllocation   PaymentAllocation? @relation(fields: [paymentAllocationId], references: [id], onDelete: Restrict)
+  refundId            String?            @db.VarChar(30)
+  refund              Refund?            @relation(fields: [refundId], references: [id], onDelete: Restrict)
+  settlementId        String?            @db.VarChar(30)
+  settlement          VendorSettlement?  @relation(fields: [settlementId], references: [id], onDelete: Restrict)
+  createdAt           DateTime           @default(now())
+
+  @@unique([journalEntryId, lineNumber])
+  @@index([accountId, createdAt])
+  @@index([sellerProfileId, accountId, createdAt])
+  @@index([vendorOrderId])
+  @@index([checkoutGroupId])
+  @@index([paymentAllocationId])
+  @@index([refundId])
+  @@index([settlementId])
+}
+
+model FinancialReconciliationRecord {
+  id                  String                       @id @default(cuid()) @db.VarChar(30)
+  reconciliationRef   String                       @unique @db.VarChar(45)
+  reconciliationType  FinancialReconciliationType
+  sourceDomain        FinancialSourceDomain
+  sourceRecordId      String                       @db.VarChar(45)
+  expectedAmountMinor BigInt?
+  observedAmountMinor BigInt?
+  currency            String                       @default("KES") @db.VarChar(3)
+  status              FinancialReconciliationStatus @default(PENDING)
+  discrepancyCode     String?                      @db.VarChar(60)
+  discrepancySummary  String                       @db.VarChar(500)
+  evidenceRef         String?                      @db.VarChar(120)
+  details             Json?
+  detectedAt          DateTime                     @default(now())
+  resolvedByUserId    String?                      @db.VarChar(30)
+  resolvedByUser      User?                        @relation("FinancialReconciliationResolver", fields: [resolvedByUserId], references: [id], onDelete: SetNull)
+  resolutionNote      String?                      @db.VarChar(1000)
+  resolvedAt          DateTime?
+  createdAt           DateTime                     @default(now())
+  updatedAt           DateTime                     @updatedAt
+
+  @@index([status, reconciliationType, detectedAt])
+  @@index([sourceDomain, sourceRecordId])
+}
+
+model FinancialHold {
+  id                 String              @id @default(cuid()) @db.VarChar(30)
+  holdRef            String              @unique @db.VarChar(45)
+  sellerProfileId    String              @db.VarChar(30)
+  sellerProfile      SellerProfile       @relation(fields: [sellerProfileId], references: [id], onDelete: Restrict)
+  vendorOrderId      String?             @db.VarChar(30)
+  vendorOrder        VendorOrder?        @relation(fields: [vendorOrderId], references: [id], onDelete: Restrict)
+  settlementId       String?             @db.VarChar(30)
+  settlement         VendorSettlement?   @relation(fields: [settlementId], references: [id], onDelete: Restrict)
+  reason             FinancialHoldReason
+  scope              FinancialHoldScope
+  amountMinor        BigInt?
+  currency           String              @default("KES") @db.VarChar(3)
+  status             FinancialHoldStatus @default(ACTIVE)
+  releaseCondition   String              @db.VarChar(300)
+  createdByActorType String              @db.VarChar(30)
+  createdByUserId    String?             @db.VarChar(30)
+  createdByUser      User?               @relation("FinancialHoldCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  releasedByUserId   String?             @db.VarChar(30)
+  releasedByUser     User?               @relation("FinancialHoldReleaser", fields: [releasedByUserId], references: [id], onDelete: SetNull)
+  releaseNote        String?             @db.VarChar(500)
+  startedAt          DateTime            @default(now())
+  releasedAt         DateTime?
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+
+  @@index([sellerProfileId, status, createdAt])
+  @@index([vendorOrderId, status])
+  @@index([settlementId, status])
+}
+
+model VendorSettlement {
+  id                      String           @id @default(cuid()) @db.VarChar(30)
+  settlementRef           String           @unique @db.VarChar(45)
+  sellerProfileId         String           @db.VarChar(30)
+  sellerProfile           SellerProfile    @relation(fields: [sellerProfileId], references: [id], onDelete: Restrict)
+  shopId                  String?          @db.VarChar(30)
+  shop                    Shop?            @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  currency                String           @default("KES") @db.VarChar(3)
+  periodStart             DateTime
+  periodEnd               DateTime
+  grossEligibleMinor      BigInt
+  commissionDeductedMinor BigInt
+  refundDeductionsMinor   BigInt           @default(0)
+  adjustmentsMinor        BigInt           @default(0)
+  heldAmountMinor         BigInt           @default(0)
+  netPayableMinor         BigInt
+  status                  SettlementStatus @default(DRAFT)
+  calculationRef          String           @unique @db.VarChar(80)
+  isSimulated             Boolean          @default(true)
+  createdByUserId         String           @db.VarChar(30)
+  createdByUser           User             @relation("SettlementCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  approvedByUserId        String?          @db.VarChar(30)
+  approvedByUser          User?            @relation("SettlementApprover", fields: [approvedByUserId], references: [id], onDelete: SetNull)
+  approvedAt              DateTime?
+  approvalNote            String?          @db.VarChar(500)
+  rejectedByUserId        String?          @db.VarChar(30)
+  rejectedByUser          User?            @relation("SettlementRejector", fields: [rejectedByUserId], references: [id], onDelete: SetNull)
+  rejectedAt              DateTime?
+  rejectionReason         String?          @db.VarChar(500)
+  createdAt               DateTime         @default(now())
+  updatedAt               DateTime         @updatedAt
+
+  items              SettlementItem[]
+  holds              FinancialHold[]
+  journalLines       JournalLine[]
+  payoutInstructions PayoutInstruction[]
+
+  @@index([sellerProfileId, status, createdAt])
+  @@index([status, createdAt])
+}
+
+model SettlementItem {
+  id                   String             @id @default(cuid()) @db.VarChar(30)
+  settlementId         String             @db.VarChar(30)
+  settlement           VendorSettlement   @relation(fields: [settlementId], references: [id], onDelete: Restrict)
+  vendorOrderId        String             @db.VarChar(30)
+  vendorOrder          VendorOrder        @relation(fields: [vendorOrderId], references: [id], onDelete: Restrict)
+  paymentAllocationId  String?            @db.VarChar(30)
+  paymentAllocation    PaymentAllocation? @relation(fields: [paymentAllocationId], references: [id], onDelete: Restrict)
+  journalEntryId       String?            @db.VarChar(30)
+  journalEntry         JournalEntry?      @relation(fields: [journalEntryId], references: [id], onDelete: Restrict)
+  grossAmountMinor     BigInt
+  commissionMinor      BigInt
+  refundDeductionMinor BigInt             @default(0)
+  netEligibleMinor     BigInt
+  currency             String             @default("KES") @db.VarChar(3)
+  createdAt            DateTime           @default(now())
+
+  @@unique([settlementId, vendorOrderId])
+  @@index([vendorOrderId])
+  @@index([paymentAllocationId])
+}
+
+model PayoutInstruction {
+  id                     String                  @id @default(cuid()) @db.VarChar(30)
+  instructionRef         String                  @unique @db.VarChar(45)
+  settlementId           String                  @db.VarChar(30)
+  settlement             VendorSettlement        @relation(fields: [settlementId], references: [id], onDelete: Restrict)
+  provider               PayoutProvider
+  isSimulated            Boolean                 @default(true)
+  amountMinor            BigInt
+  currency               String                  @default("KES") @db.VarChar(3)
+  status                 PayoutInstructionStatus @default(CREATED)
+  idempotencyKey         String                  @unique @db.VarChar(160)
+  providerRequestRef     String?                 @db.VarChar(120)
+  providerTransactionRef String?                 @db.VarChar(120)
+  evidencePayload        Json?
+  createdByUserId        String                  @db.VarChar(30)
+  createdByUser          User                    @relation("PayoutInstructionCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  submittedAt            DateTime?
+  confirmedAt            DateTime?
+  failedAt               DateTime?
+  failureReason          String?                 @db.VarChar(500)
+  createdAt              DateTime                @default(now())
+  updatedAt              DateTime                @updatedAt
+
+  @@index([settlementId, createdAt])
+  @@index([status, createdAt])
+}
+
+model FinancialAuditLog {
+  id            String   @id @default(cuid()) @db.VarChar(30)
+  actorId       String?  @db.VarChar(30)
+  actor         User?    @relation("FinancialAuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+  actorRole     String   @db.VarChar(30)
+  action        String   @db.VarChar(100)
+  entityType    String   @db.VarChar(60)
+  entityId      String   @db.VarChar(45)
+  beforeState   Json?
+  afterState    Json?
+  reason        String?  @db.VarChar(500)
+  correlationId String?  @db.VarChar(80)
+  createdAt     DateTime @default(now())
+
+  @@index([entityType, entityId, createdAt])
+  @@index([actorId, createdAt])
+  @@index([action, createdAt])
 }
