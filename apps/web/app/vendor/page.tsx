@@ -1,13 +1,17 @@
-import Link from 'next/link';
 import type {
+  DisputeListResponse,
+  ReturnRequestListResponse,
   VendorApplicationResponse,
   VendorOfferListResponse,
+  VendorPortalOrderListResponse,
   VendorShopResponse,
 } from '@revendo/contracts';
-import { StatusBadge } from '../../src/components/ui/StatusBadge';
-import { AlertBanner, EmptyState } from '../../src/components/ui/States';
+import {
+  VendorDashboardView,
+  type VendorDashboardFinanceData,
+  type VendorDashboardOfferCounts,
+} from '../../src/components/VendorDashboardView';
 import { ApiClientError } from '../../src/lib/api-client';
-import { formatKes } from '../../src/lib/format';
 import { requireAuthenticatedUser, serverApiGet } from '../../src/lib/server-auth';
 
 export const dynamic = 'force-dynamic';
@@ -30,214 +34,85 @@ export default async function VendorDashboardPage() {
   const application = await safeGet<VendorApplicationResponse>('/vendors/me/application');
 
   let shop: VendorShopResponse | null = null;
-  let allOffers: VendorOfferListResponse | null = null;
-  let activeCount = 0;
-  let pendingCount = 0;
-  let draftCount = 0;
-  let suspendedCount = 0;
-  let outOfStockCount = 0;
+  let offersData: VendorOfferListResponse | null = null;
+  let ordersData: VendorPortalOrderListResponse | null = null;
+  let returnsData: ReturnRequestListResponse | null = null;
+  let disputesData: DisputeListResponse | null = null;
+  let financeData: VendorDashboardFinanceData | null = null;
+  let unreadNotifications: number | null = null;
+  const offerCounts: VendorDashboardOfferCounts = {
+    total: 0,
+    active: 0,
+    pendingReview: 0,
+    draft: 0,
+    rejected: 0,
+    suspended: 0,
+    outOfStock: 0,
+  };
   let loadError: string | null = null;
 
   if (isVendor) {
-    try {
-      const [shopRes, recentRes, activeRes, pendingRes, draftRes, suspendedRes, oosRes] =
-        await Promise.all([
-          safeGet<VendorShopResponse>('/vendors/me/shop'),
-          serverApiGet<VendorOfferListResponse>('/vendors/me/offers?page=1&pageSize=5'),
-          serverApiGet<VendorOfferListResponse>('/vendors/me/offers?page=1&pageSize=1&status=ACTIVE'),
-          serverApiGet<VendorOfferListResponse>(
-            '/vendors/me/offers?page=1&pageSize=1&status=PENDING_REVIEW',
-          ),
-          serverApiGet<VendorOfferListResponse>('/vendors/me/offers?page=1&pageSize=1&status=DRAFT'),
-          serverApiGet<VendorOfferListResponse>(
-            '/vendors/me/offers?page=1&pageSize=1&status=SUSPENDED',
-          ),
-          serverApiGet<VendorOfferListResponse>(
-            '/vendors/me/offers?page=1&pageSize=1&inStock=false',
-          ),
-        ]);
-      shop = shopRes;
-      allOffers = recentRes;
-      activeCount = activeRes.total;
-      pendingCount = pendingRes.total;
-      draftCount = draftRes.total;
-      suspendedCount = suspendedRes.total;
-      outOfStockCount = oosRes.total;
-    } catch {
+    const results = await Promise.allSettled([
+      safeGet<VendorShopResponse>('/vendors/me/shop'),
+      serverApiGet<VendorOfferListResponse>('/vendors/me/offers?page=1&pageSize=100'),
+      serverApiGet<VendorPortalOrderListResponse>('/vendors/me/orders?page=1&pageSize=50'),
+      serverApiGet<ReturnRequestListResponse>('/vendors/me/returns?page=1&pageSize=50'),
+      serverApiGet<DisputeListResponse>('/vendors/me/disputes?page=1&pageSize=50'),
+      serverApiGet<VendorDashboardFinanceData>('/vendors/me/finance/summary'),
+      serverApiGet<{ count?: number; unreadCount?: number }>('/notifications/unread-count'),
+    ]);
+
+    const [
+      shopRes,
+      allOffersRes,
+      ordersRes,
+      returnsRes,
+      disputesRes,
+      financeRes,
+      notifRes,
+    ] = results;
+
+    if (shopRes.status === 'fulfilled') shop = shopRes.value;
+    if (allOffersRes.status === 'fulfilled') {
+      offersData = allOffersRes.value;
+      offerCounts.total = allOffersRes.value.total;
+      for (const offer of allOffersRes.value.data) {
+        if (offer.status === 'ACTIVE') offerCounts.active += 1;
+        else if (offer.status === 'PENDING_REVIEW') offerCounts.pendingReview += 1;
+        else if (offer.status === 'DRAFT') offerCounts.draft += 1;
+        else if (offer.status === 'REJECTED') offerCounts.rejected += 1;
+        else if (offer.status === 'SUSPENDED') offerCounts.suspended += 1;
+        const avail =
+          offer.availableQuantity ?? Math.max(0, offer.stockQuantity - (offer.reservedQuantity ?? 0));
+        if (avail === 0) offerCounts.outOfStock += 1;
+      }
+    }
+    if (ordersRes.status === 'fulfilled') ordersData = ordersRes.value;
+    if (returnsRes.status === 'fulfilled') returnsData = returnsRes.value;
+    if (disputesRes.status === 'fulfilled') disputesData = disputesRes.value;
+    if (financeRes.status === 'fulfilled') financeData = financeRes.value;
+    if (notifRes.status === 'fulfilled') {
+      unreadNotifications = notifRes.value.unreadCount ?? notifRes.value.count ?? 0;
+    }
+
+    if (results.some((r) => r.status === 'rejected')) {
       loadError = 'Some vendor operational metrics could not be loaded right now.';
     }
   }
 
   return (
-    <div>
-      <div className="page-title-row">
-        <div>
-          <h1>Vendor Dashboard</h1>
-          <p>Operational overview of your vendor account, shop status, and product offers.</p>
-        </div>
-        <div className="form-actions">
-          {isVendor ? (
-            <Link href="/vendor/products/new" className="btn btn-primary">
-              + Create Offer
-            </Link>
-          ) : (
-            <Link href="/vendor/onboarding" className="btn btn-primary">
-              {application ? 'View Application' : 'Apply to Sell'}
-            </Link>
-          )}
-        </div>
-      </div>
-
-      {loadError && <AlertBanner tone="warning" message={loadError} />}
-
-      {!isVendor && (
-        <AlertBanner
-          tone="info"
-          title="Vendor onboarding required"
-          message={
-            application
-              ? `Your vendor application is currently ${application.status.replace(/_/g, ' ')}. Shop and offer tools unlock once an administrator approves your application.`
-              : 'Complete and submit a vendor application to unlock shop management and product offers.'
-          }
-          action={
-            <Link href="/vendor/onboarding" className="btn btn-secondary btn-sm">
-              Go to Onboarding
-            </Link>
-          }
-        />
-      )}
-
-      {isVendor && !shop && (
-        <AlertBanner
-          tone="info"
-          title="Initialize your shop"
-          message="Your vendor account is approved, but you have not created your storefront yet."
-          action={
-            <Link href="/vendor/shop" className="btn btn-secondary btn-sm">
-              Set up Shop
-            </Link>
-          }
-        />
-      )}
-
-      {isVendor && shop && shop.status === 'DRAFT' && (
-        <AlertBanner
-          tone="warning"
-          title="Shop is in Draft"
-          message="Your offers will not appear in the public catalogue until your shop is published."
-          action={
-            <Link href="/vendor/shop" className="btn btn-secondary btn-sm">
-              Manage Shop
-            </Link>
-          }
-        />
-      )}
-
-      <div className="stat-grid">
-        <div className="stat-card">
-          <div className="stat-label">Vendor Approval</div>
-          <div className="stat-value" style={{ fontSize: '1.15rem', marginTop: '10px' }}>
-            {isVendor ? (
-              <StatusBadge status="APPROVED" />
-            ) : application ? (
-              <StatusBadge status={application.status} />
-            ) : (
-              <StatusBadge status="DRAFT" />
-            )}
-          </div>
-          <div className="stat-meta">
-            {application ? application.businessName : 'No application submitted'}
-          </div>
-        </div>
-
-        <div className="stat-card">
-          <div className="stat-label">Shop Status</div>
-          <div className="stat-value" style={{ fontSize: '1.15rem', marginTop: '10px' }}>
-            {shop ? <StatusBadge status={shop.status} /> : <span className="badge badge-neutral">Not Created</span>}
-          </div>
-          <div className="stat-meta">{shop ? shop.name : 'Create your shop profile'}</div>
-        </div>
-
-        <div className="stat-card">
-          <div className="stat-label">Total Offers</div>
-          <div className="stat-value">{allOffers?.total ?? 0}</div>
-          <div className="stat-meta">{activeCount} active · {pendingCount} pending review</div>
-        </div>
-
-        <div className="stat-card">
-          <div className="stat-label">Attention Needed</div>
-          <div className="stat-value">{draftCount + suspendedCount + outOfStockCount}</div>
-          <div className="stat-meta">
-            {draftCount} draft · {suspendedCount} suspended · {outOfStockCount} out of stock
-          </div>
-        </div>
-      </div>
-
-      {isVendor && (
-        <section className="panel">
-          <div className="panel-header">
-            <div>
-              <h2 className="panel-title">Recent Listing Activity</h2>
-              <p className="panel-subtitle">Your 5 most recently updated product offers.</p>
-            </div>
-            <Link href="/vendor/products" className="btn btn-secondary btn-sm">
-              View All Offers
-            </Link>
-          </div>
-
-          {!allOffers || allOffers.data.length === 0 ? (
-            <EmptyState
-              title="No offers yet"
-              description="Select a canonical product from the ReVendo catalogue to publish your first offer."
-              action={
-                <Link href="/vendor/products/new" className="btn btn-primary">
-                  Create First Offer
-                </Link>
-              }
-            />
-          ) : (
-            <div className="table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Product</th>
-                    <th>SKU</th>
-                    <th>Price</th>
-                    <th>Stock</th>
-                    <th>Status</th>
-                    <th>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {allOffers.data.map((offer) => (
-                    <tr key={offer.id}>
-                      <td>
-                        <strong>{offer.product?.name ?? offer.productId}</strong>
-                        <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>
-                          {offer.condition.replace(/_/g, ' ')}
-                        </div>
-                      </td>
-                      <td>
-                        <code>{offer.vendorSku}</code>
-                      </td>
-                      <td>{formatKes(offer.priceMinor)}</td>
-                      <td>{offer.stockQuantity}</td>
-                      <td>
-                        <StatusBadge status={offer.status} />
-                      </td>
-                      <td>
-                        <Link href={`/vendor/products/${offer.id}`} className="btn btn-secondary btn-sm">
-                          Manage
-                        </Link>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-      )}
-    </div>
+    <VendorDashboardView
+      isVendor={isVendor}
+      application={application}
+      shop={shop}
+      offersData={offersData}
+      offerCounts={offerCounts}
+      ordersData={ordersData}
+      returnsData={returnsData}
+      disputesData={disputesData}
+      financeData={financeData}
+      unreadNotifications={unreadNotifications}
+      loadError={loadError}
+    />
   );
 }

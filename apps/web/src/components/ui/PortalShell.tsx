@@ -9,6 +9,7 @@ export interface PortalNavItem {
   href: string;
   label: string;
   exact?: boolean;
+  section?: string;
 }
 
 interface PortalShellProps {
@@ -66,18 +67,35 @@ export function PortalShell({
         </div>
 
         <nav className="portal-nav">
-          {navItems.map((item) => {
+          {navItems.map((item, idx) => {
             const active = isActive(item);
+            const showSection =
+              item.section && (idx === 0 || navItems[idx - 1]?.section !== item.section);
             return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`portal-nav-link${active ? ' active' : ''}`}
-                aria-current={active ? 'page' : undefined}
-                onClick={() => setMobileOpen(false)}
-              >
-                {item.label}
-              </Link>
+              <React.Fragment key={item.href}>
+                {showSection && (
+                  <div
+                    style={{
+                      fontSize: '0.7rem',
+                      fontWeight: 700,
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.06em',
+                      color: 'var(--muted)',
+                      padding: idx === 0 ? '4px 12px 2px' : '12px 12px 2px',
+                    }}
+                  >
+                    {item.section}
+                  </div>
+                )}
+                <Link
+                  href={item.href}
+                  className={`portal-nav-link${active ? ' active' : ''}`}
+                  aria-current={active ? 'page' : undefined}
+                  onClick={() => setMobileOpen(false)}
+                >
+                  {item.label}
+                </Link>
+              </React.Fragment>
             );
           })}
         </nav>
