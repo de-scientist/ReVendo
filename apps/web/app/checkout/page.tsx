@@ -5,6 +5,7 @@ import type {
   CheckoutQuoteResponse,
 } from '@revendo/contracts';
 import { CheckoutPreparationView } from '../../src/components/CheckoutPreparationView';
+import { Breadcrumbs } from '../../src/components/ui/Breadcrumbs';
 import { ApiClientError } from '../../src/lib/api-client';
 import { requireAuthenticatedUser, serverApiGet } from '../../src/lib/server-auth';
 
@@ -14,6 +15,7 @@ export const metadata: Metadata = {
   title: 'Checkout Preparation',
   description:
     'Review your authoritative multi-vendor pricing quote, vendor groups, and unresolved commercial policies.',
+  robots: { index: false, follow: false },
 };
 
 export default async function CheckoutPage({
@@ -52,6 +54,18 @@ export default async function CheckoutPage({
 
   return (
     <main className="container catalogue-page">
+      <Breadcrumbs
+        items={[
+          { label: 'Home', href: '/' },
+          { label: 'Shopping Cart', href: '/cart' },
+          { label: 'Checkout' },
+        ]}
+      />
+      <ol className="checkout-steps" aria-label="Checkout progress">
+        <li className="checkout-step done">1. Review Cart</li>
+        <li className="checkout-step active">2. Authoritative Quote &amp; Vendor Grouping</li>
+        <li className="checkout-step">3. Order Confirmation, Payment &amp; Fulfillment</li>
+      </ol>
       <div className="page-header" style={{ marginBottom: '20px' }}>
         <h1 style={{ margin: '0 0 6px' }}>Checkout Preparation</h1>
         <p style={{ margin: 0, color: 'var(--muted)' }}>
