@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { ExecutionContext, ForbiddenException, Logger, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { PublicUser } from '@revendo/contracts';
+import { RequireAdminPermissions } from './admin-permissions.decorator';
 import { RequireCapabilities } from './capabilities.decorator';
 import { CapabilitiesGuard } from './capabilities.guard';
 
@@ -175,5 +176,63 @@ describe('CapabilitiesGuard', () => {
     expect(logged).toContain('AUTHORIZATION_DENIED');
     expect(logged).not.toContain('secret-do-not-log');
     expect(logged).not.toContain('amina@revendo.co.ke');
+  });
+
+  it('enforces granular @RequireAdminPermissions for SCOPED administrators and blocks privilege creep', () => {
+    const warnSpy = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+
+    @RequireCapabilities('ADMIN')
+    @RequireAdminPermissions('ADMIN_VENDOR_READ')
+    class ScopedAdminController {
+      @RequireAdminPermissions('ADMIN_VENDOR_REVIEW')
+      reviewVendor() {}
+
+      @RequireAdminPermissions('ADMIN_FINANCE_APPROVE')
+      approveSettlement() {}
+    }
+
+    const vendorReviewer: PublicUser = {
+      ...makeUser(['BUYER', 'ADMIN']),
+      role: 'ADMIN',
+      adminPermissionScope: 'SCOPED',
+      adminPermissions: ['ADMIN_VENDOR_READ', 'ADMIN_VENDOR_REVIEW'],
+    };
+
+    const legacyAdmin: PublicUser = {
+      ...makeUser(['BUYER', 'ADMIN']),
+      role: 'ADMIN',
+      adminPermissionScope: 'UNSCOPED_LEGACY',
+      adminPermissions: [],
+    };
+
+    expect(
+      guard.canActivate(
+        makeContext(ScopedAdminController, ScopedAdminController.prototype.reviewVendor, {
+          sessionId: 'sess_rev',
+          user: vendorReviewer,
+        }),
+      ),
+    ).toBe(true);
+
+    expect(() =>
+      guard.canActivate(
+        makeContext(ScopedAdminController, ScopedAdminController.prototype.approveSettlement, {
+          sessionId: 'sess_rev',
+          user: vendorReviewer,
+        }),
+      ),
+    ).toThrow(ForbiddenException);
+
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    expect(String(warnSpy.mock.calls[0]?.[0] ?? '')).toContain('ADMIN_PERMISSION_DENIED');
+
+    expect(
+      guard.canActivate(
+        makeContext(ScopedAdminController, ScopedAdminController.prototype.approveSettlement, {
+          sessionId: 'sess_legacy',
+          user: legacyAdmin,
+        }),
+      ),
+    ).toBe(true);
   });
 });
