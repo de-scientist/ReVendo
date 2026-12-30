@@ -99,6 +99,13 @@ export default function VendorOfferDetailPage() {
       setError('Stock quantity must be a whole non-negative integer.');
       return;
     }
+    const reservedQty = offer?.reservedQuantity ?? 0;
+    if (stockNum < reservedQty) {
+      setError(
+        `Physical stock (${stockNum}) cannot be reduced below active reserved stock (${reservedQty}).`,
+      );
+      return;
+    }
 
     const payload = {
       vendorSku,
@@ -259,10 +266,61 @@ export default function VendorOfferDetailPage() {
         />
       )}
 
+      <section className="panel" style={{ marginBottom: '20px' }}>
+        <div className="panel-header">
+          <div>
+            <h2 className="panel-title">Canonical Product (Centrally Managed)</h2>
+            <p className="panel-subtitle">
+              Shared marketplace product identity. These fields are read-only and managed by
+              administrators.
+            </p>
+          </div>
+          <Link href={`/products/${offer.product.slug}`} className="btn btn-secondary btn-sm">
+            View Public Product
+          </Link>
+        </div>
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+            gap: '12px',
+            fontSize: '0.9rem',
+          }}
+        >
+          <div>
+            <div style={{ color: 'var(--muted)', fontSize: '0.78rem' }}>Product Name</div>
+            <strong>{offer.product.name}</strong>
+          </div>
+          <div>
+            <div style={{ color: 'var(--muted)', fontSize: '0.78rem' }}>Brand & Model</div>
+            <strong>
+              {offer.product.brand.name} · {offer.product.model}
+            </strong>
+          </div>
+          <div>
+            <div style={{ color: 'var(--muted)', fontSize: '0.78rem' }}>Category</div>
+            <strong>{offer.product.category.name}</strong>
+          </div>
+          <div>
+            <div style={{ color: 'var(--muted)', fontSize: '0.78rem' }}>Inventory Snapshot</div>
+            <strong>
+              {offer.availableQuantity ?? Math.max(0, offer.stockQuantity - (offer.reservedQuantity ?? 0))}{' '}
+              available
+            </strong>
+            <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>
+              {offer.stockQuantity} physical · {offer.reservedQuantity ?? 0} reserved
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section className="panel">
         <div className="panel-header">
           <div>
-            <h2 className="panel-title">Offer Attributes</h2>
+            <h2 className="panel-title">Vendor Offer Attributes (Editable)</h2>
+            <p className="panel-subtitle">
+              Commercial terms, pricing, and physical stock owned by your shop ({offer.shop.name}).
+            </p>
           </div>
         </div>
 
@@ -314,17 +372,22 @@ export default function VendorOfferDetailPage() {
 
             <div className="form-field">
               <label htmlFor="ed-stock" className="form-label">
-                Stock Quantity
+                Physical Stock Quantity
               </label>
               <input
                 id="ed-stock"
                 type="number"
-                min={0}
+                min={offer.reservedQuantity ?? 0}
                 className="form-input"
                 value={stockQuantity}
                 onChange={(e) => setStockQuantity(e.target.value)}
                 disabled={isArchived || busy}
               />
+              <span className="form-hint">
+                Reserved: {offer.reservedQuantity ?? 0} · Available:{' '}
+                {offer.availableQuantity ??
+                  Math.max(0, offer.stockQuantity - (offer.reservedQuantity ?? 0))}
+              </span>
             </div>
 
             <div className="form-field form-field-full">

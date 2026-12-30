@@ -29,6 +29,7 @@ function makeOfferRecord(overrides: Record<string, unknown> = {}) {
     priceMinor: 14500000n,
     currency: 'KES',
     stockQuantity: 5,
+    reservedQuantity: 0,
     condition: ProductOfferCondition.NEW,
     status: ProductOfferStatus.DRAFT,
     offerTitle: 'Sealed Lenovo ThinkPad T14',

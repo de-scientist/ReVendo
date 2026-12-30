@@ -136,7 +136,7 @@ export default function VendorOffersListPage() {
                     <th>SKU</th>
                     <th>Condition</th>
                     <th>Price (KES)</th>
-                    <th>Stock</th>
+                    <th>Stock (Phys / Res / Avail)</th>
                     <th>Status</th>
                     <th>Action</th>
                   </tr>
@@ -162,7 +162,13 @@ export default function VendorOffersListPage() {
                       </td>
                       <td>{formatConditionLabel(offer.condition)}</td>
                       <td>{formatKes(offer.priceMinor)}</td>
-                      <td>{offer.stockQuantity}</td>
+                      <td>
+                        {offer.stockQuantity} / {offer.reservedQuantity ?? 0} /{' '}
+                        <strong>
+                          {offer.availableQuantity ??
+                            Math.max(0, offer.stockQuantity - (offer.reservedQuantity ?? 0))}
+                        </strong>
+                      </td>
                       <td>
                         <StatusBadge status={offer.status} />
                       </td>

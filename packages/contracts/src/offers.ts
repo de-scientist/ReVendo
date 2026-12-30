@@ -358,6 +358,8 @@ export const VendorOfferResponseSchema = z.object({
   priceMinor: OfferPriceMinorSchema,
   currency: CurrencySchema,
   stockQuantity: z.number().int().min(0),
+  reservedQuantity: z.number().int().min(0),
+  availableQuantity: z.number().int().min(0),
   inStock: z.boolean(),
   condition: ProductOfferConditionSchema,
   status: ProductOfferStatusSchema,
