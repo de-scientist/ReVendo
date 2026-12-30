@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BuyerFulfillmentPanel } from './BuyerFulfillmentPanel';
 import * as fulfillmentApi from '../lib/fulfillment-api';
@@ -131,5 +131,43 @@ describe('BuyerFulfillmentPanel', () => {
     });
     expect(screen.getByText('Confirm Receipt')).toBeInTheDocument();
     expect(screen.getByText('TRK-7788')).toBeInTheDocument();
+  });
+
+  it('allows selecting delivery with accessible labels or shop pickup with approved location', async () => {
+    vi.spyOn(fulfillmentApi, 'fetchBuyerFulfillmentClient').mockResolvedValue({
+      vendorOrderId: 'vo_3',
+      vendorOrderNumber: 'RV-2026-003-V1',
+      vendorOrderStatus: 'PAID',
+      checkoutGroupId: 'cg_3',
+      shopId: 'shop_1',
+      shopName: 'Nairobi Tech Hub',
+      paymentConfirmed: true,
+      canConfigureMethod: true,
+      canConfirmReceipt: false,
+      canReportException: false,
+      canViewCollectionCode: false,
+      fulfillment: null,
+    });
+
+    render(
+      <BuyerFulfillmentPanel
+        vendorOrderId="vo_3"
+        shopName="Nairobi Tech Hub"
+        shopTown="Westlands"
+        shopCounty="Nairobi"
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Recipient full name')).toBeInTheDocument();
+    });
+    expect(screen.getByLabelText('Recipient phone')).toBeInTheDocument();
+    expect(screen.getByLabelText('County')).toBeInTheDocument();
+    expect(screen.getByLabelText('Town / Estate')).toBeInTheDocument();
+    expect(screen.getByLabelText('Street / Building / Apartment')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText('Shop Pickup'));
+    expect(screen.getByText(/Collection location:/i)).toBeInTheDocument();
+    expect(screen.getByText(/Westlands, Nairobi/i)).toBeInTheDocument();
   });
 });

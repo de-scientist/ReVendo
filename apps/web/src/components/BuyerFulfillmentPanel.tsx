@@ -61,9 +61,15 @@ const EXCEPTION_CATEGORIES: Array<{ value: FulfillmentExceptionCategory; label: 
 
 export function BuyerFulfillmentPanel({
   vendorOrderId,
+  shopName,
+  shopCounty,
+  shopTown,
   onOrderUpdated,
 }: {
   vendorOrderId: string;
+  shopName?: string;
+  shopCounty?: string | null;
+  shopTown?: string | null;
   onOrderUpdated?: () => Promise<void>;
 }) {
   const [data, setData] = useState<BuyerFulfillmentResponse | null>(null);
@@ -92,6 +98,14 @@ export function BuyerFulfillmentPanel({
       setData(res);
       if (res.fulfillment) {
         setMethod(res.fulfillment.method);
+        if (res.fulfillment.deliveryAddressSnapshot) {
+          setRecipientName(res.fulfillment.deliveryAddressSnapshot.recipientName);
+          setRecipientPhone(res.fulfillment.deliveryAddressSnapshot.recipientPhone);
+          setCounty(res.fulfillment.deliveryAddressSnapshot.county);
+          setTown(res.fulfillment.deliveryAddressSnapshot.town);
+          setAddressLine(res.fulfillment.deliveryAddressSnapshot.addressLine);
+          setDeliveryNotes(res.fulfillment.deliveryAddressSnapshot.deliveryNotes ?? '');
+        }
       }
     } catch (err) {
       setError(
@@ -329,47 +343,117 @@ export function BuyerFulfillmentPanel({
                 gap: '8px',
               }}
             >
-              <input
-                className="input"
-                placeholder="Recipient full name"
-                value={recipientName}
-                onChange={(e) => setRecipientName(e.target.value)}
-                required
-              />
-              <input
-                className="input"
-                placeholder="Recipient phone (+254...)"
-                value={recipientPhone}
-                onChange={(e) => setRecipientPhone(e.target.value)}
-                required
-              />
-              <input
-                className="input"
-                placeholder="County"
-                value={county}
-                onChange={(e) => setCounty(e.target.value)}
-                required
-              />
-              <input
-                className="input"
-                placeholder="Town / Estate"
-                value={town}
-                onChange={(e) => setTown(e.target.value)}
-                required
-              />
-              <input
-                className="input"
-                placeholder="Street / Building / Apartment"
-                value={addressLine}
-                onChange={(e) => setAddressLine(e.target.value)}
-                required
-              />
-              <input
-                className="input"
-                placeholder="Delivery notes (optional)"
-                value={deliveryNotes}
-                onChange={(e) => setDeliveryNotes(e.target.value)}
-              />
+              <div>
+                <label htmlFor={`recipient-name-${vendorOrderId}`} className="form-label">
+                  Recipient full name
+                </label>
+                <input
+                  id={`recipient-name-${vendorOrderId}`}
+                  className="input"
+                  placeholder="Recipient full name"
+                  value={recipientName}
+                  onChange={(e) => setRecipientName(e.target.value)}
+                  minLength={2}
+                  maxLength={120}
+                  required
+                />
+              </div>
+              <div>
+                <label htmlFor={`recipient-phone-${vendorOrderId}`} className="form-label">
+                  Recipient phone
+                </label>
+                <input
+                  id={`recipient-phone-${vendorOrderId}`}
+                  className="input"
+                  placeholder="Recipient phone (+254...)"
+                  value={recipientPhone}
+                  onChange={(e) => setRecipientPhone(e.target.value)}
+                  minLength={7}
+                  maxLength={25}
+                  required
+                />
+              </div>
+              <div>
+                <label htmlFor={`delivery-county-${vendorOrderId}`} className="form-label">
+                  County
+                </label>
+                <input
+                  id={`delivery-county-${vendorOrderId}`}
+                  className="input"
+                  placeholder="County"
+                  value={county}
+                  onChange={(e) => setCounty(e.target.value)}
+                  minLength={2}
+                  maxLength={80}
+                  required
+                />
+              </div>
+              <div>
+                <label htmlFor={`delivery-town-${vendorOrderId}`} className="form-label">
+                  Town / Estate
+                </label>
+                <input
+                  id={`delivery-town-${vendorOrderId}`}
+                  className="input"
+                  placeholder="Town / Estate"
+                  value={town}
+                  onChange={(e) => setTown(e.target.value)}
+                  minLength={2}
+                  maxLength={80}
+                  required
+                />
+              </div>
+              <div>
+                <label htmlFor={`delivery-address-${vendorOrderId}`} className="form-label">
+                  Street / Building / Apartment
+                </label>
+                <input
+                  id={`delivery-address-${vendorOrderId}`}
+                  className="input"
+                  placeholder="Street / Building / Apartment"
+                  value={addressLine}
+                  onChange={(e) => setAddressLine(e.target.value)}
+                  minLength={4}
+                  maxLength={255}
+                  required
+                />
+              </div>
+              <div>
+                <label htmlFor={`delivery-notes-${vendorOrderId}`} className="form-label">
+                  Delivery notes (optional)
+                </label>
+                <input
+                  id={`delivery-notes-${vendorOrderId}`}
+                  className="input"
+                  placeholder="Delivery notes (optional)"
+                  value={deliveryNotes}
+                  onChange={(e) => setDeliveryNotes(e.target.value)}
+                  maxLength={300}
+                />
+              </div>
+            </div>
+          )}
+
+          {method === 'PICKUP' && (
+            <div
+              style={{
+                padding: '10px 12px',
+                borderRadius: '6px',
+                border: '1px solid var(--border-subtle)',
+                background: 'var(--surface, #ffffff)',
+                fontSize: '0.85rem',
+              }}
+              role="note"
+            >
+              <strong>Collection location:</strong> {shopName ?? data.shopName}
+              {shopTown || shopCounty ? (
+                <span> — {[shopTown, shopCounty].filter(Boolean).join(', ')}</span>
+              ) : (
+                <span>
+                  {' '}
+                  (shop county and town are verified against the active shop profile when saved)
+                </span>
+              )}
             </div>
           )}
 

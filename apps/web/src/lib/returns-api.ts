@@ -40,7 +40,7 @@ export function createBuyerReturnClient(
 ): Promise<ReturnRequestDetail> {
   return browserApi<ReturnRequestDetail>(
     `/orders/${encodeURIComponent(orderId)}/returns`,
-    { method: 'POST', body: JSON.stringify(input) },
+    { method: 'POST', body: input },
   );
 }
 
@@ -50,7 +50,7 @@ export function withdrawBuyerReturnClient(
 ): Promise<ReturnRequestDetail> {
   return browserApi<ReturnRequestDetail>(
     `/returns/${encodeURIComponent(returnId)}/withdraw`,
-    { method: 'POST', body: JSON.stringify({ note }) },
+    { method: 'POST', body: { note } },
   );
 }
 
@@ -60,7 +60,7 @@ export function dispatchBuyerReturnClient(
 ): Promise<ReturnRequestDetail> {
   return browserApi<ReturnRequestDetail>(
     `/returns/${encodeURIComponent(returnId)}/dispatch`,
-    { method: 'POST', body: JSON.stringify(input) },
+    { method: 'POST', body: input },
   );
 }
 
@@ -70,7 +70,7 @@ export function submitBuyerReturnEvidenceClient(
 ): Promise<ReturnEvidenceSummary> {
   return browserApi<ReturnEvidenceSummary>(
     `/returns/${encodeURIComponent(returnId)}/evidence`,
-    { method: 'POST', body: JSON.stringify(input) },
+    { method: 'POST', body: input },
   );
 }
 
@@ -98,7 +98,7 @@ export function openBuyerDisputeClient(
 ): Promise<DisputeDetail> {
   return browserApi<DisputeDetail>(
     `/orders/${encodeURIComponent(orderId)}/disputes`,
-    { method: 'POST', body: JSON.stringify(input) },
+    { method: 'POST', body: input },
   );
 }
 
@@ -121,7 +121,7 @@ export function approveVendorReturnClient(
 ): Promise<ReturnRequestDetail> {
   return browserApi<ReturnRequestDetail>(
     `/vendors/me/returns/${encodeURIComponent(returnId)}/approve`,
-    { method: 'POST', body: JSON.stringify(input) },
+    { method: 'POST', body: input },
   );
 }
 
@@ -131,7 +131,7 @@ export function rejectVendorReturnClient(
 ): Promise<ReturnRequestDetail> {
   return browserApi<ReturnRequestDetail>(
     `/vendors/me/returns/${encodeURIComponent(returnId)}/reject`,
-    { method: 'POST', body: JSON.stringify({ reason }) },
+    { method: 'POST', body: { reason } },
   );
 }
 
@@ -141,7 +141,7 @@ export function requestVendorReturnInfoClient(
 ): Promise<ReturnRequestDetail> {
   return browserApi<ReturnRequestDetail>(
     `/vendors/me/returns/${encodeURIComponent(returnId)}/request-information`,
-    { method: 'POST', body: JSON.stringify({ note }) },
+    { method: 'POST', body: { note } },
   );
 }
 
@@ -152,7 +152,7 @@ export function receiveVendorReturnClient(
 ): Promise<ReturnRequestDetail> {
   return browserApi<ReturnRequestDetail>(
     `/vendors/me/returns/${encodeURIComponent(returnId)}/receive`,
-    { method: 'POST', body: JSON.stringify({ items, note }) },
+    { method: 'POST', body: { items, note } },
   );
 }
 
@@ -170,7 +170,7 @@ export function inspectVendorReturnClient(
 ): Promise<ReturnRequestDetail> {
   return browserApi<ReturnRequestDetail>(
     `/vendors/me/returns/${encodeURIComponent(returnId)}/inspect`,
-    { method: 'POST', body: JSON.stringify({ items, note }) },
+    { method: 'POST', body: { items, note } },
   );
 }
 
@@ -194,7 +194,7 @@ export function submitVendorDisputeEvidenceClient(
 ): Promise<DisputeEvidenceSummary> {
   return browserApi<DisputeEvidenceSummary>(
     `/vendors/me/disputes/${encodeURIComponent(disputeId)}/evidence`,
-    { method: 'POST', body: JSON.stringify(input) },
+    { method: 'POST', body: input },
   );
 }
 
@@ -217,7 +217,7 @@ export function resolveAdminReturnClient(
 ): Promise<ReturnRequestDetail> {
   return browserApi<ReturnRequestDetail>(
     `/admin/returns/${encodeURIComponent(returnId)}/resolve`,
-    { method: 'POST', body: JSON.stringify(input) },
+    { method: 'POST', body: input },
   );
 }
 
@@ -227,7 +227,7 @@ export function authorizeAdminRestockClient(
 ): Promise<InventoryAdjustmentSummary> {
   return browserApi<InventoryAdjustmentSummary>(
     `/admin/returns/items/${encodeURIComponent(returnItemId)}/restock`,
-    { method: 'POST', body: JSON.stringify(input) },
+    { method: 'POST', body: input },
   );
 }
 
@@ -246,7 +246,7 @@ export function approveAdminRefundClient(
 ): Promise<RefundDetail> {
   return browserApi<RefundDetail>(
     `/admin/refunds/${encodeURIComponent(refundId)}/approve`,
-    { method: 'POST', body: JSON.stringify({ note }) },
+    { method: 'POST', body: { note } },
   );
 }
 
@@ -256,7 +256,7 @@ export function authorizeAdminRefundClient(
 ): Promise<RefundDetail> {
   return browserApi<RefundDetail>(
     `/admin/refunds/${encodeURIComponent(refundId)}/authorize`,
-    { method: 'POST', body: JSON.stringify(input) },
+    { method: 'POST', body: input },
   );
 }
 
@@ -266,7 +266,7 @@ export function simulateAdminRefundExecutionClient(
 ): Promise<RefundDetail> {
   return browserApi<RefundDetail>(
     `/admin/refunds/${encodeURIComponent(refundId)}/simulate-execution`,
-    { method: 'POST', body: JSON.stringify({ provider: 'SIMULATION', simulationMode }) },
+    { method: 'POST', body: { provider: 'SIMULATION', simulationMode } },
   );
 }
 
@@ -285,7 +285,7 @@ export function escalateAdminDisputeClient(
 ): Promise<DisputeDetail> {
   return browserApi<DisputeDetail>(
     `/admin/disputes/${encodeURIComponent(disputeId)}/escalate`,
-    { method: 'POST', body: JSON.stringify({ reason }) },
+    { method: 'POST', body: { reason } },
   );
 }
 
@@ -301,6 +301,6 @@ export function resolveAdminDisputeClient(
 ): Promise<DisputeDetail> {
   return browserApi<DisputeDetail>(
     `/admin/disputes/${encodeURIComponent(disputeId)}/resolve`,
-    { method: 'POST', body: JSON.stringify(input) },
+    { method: 'POST', body: input },
   );
 }

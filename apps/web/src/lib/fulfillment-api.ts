@@ -34,7 +34,7 @@ export function configureBuyerFulfillmentClient(
     `/orders/${encodeURIComponent(orderId)}/fulfillment/configure`,
     {
       method: 'POST',
-      body: JSON.stringify(input),
+      body: input,
     },
   );
 }
@@ -46,7 +46,7 @@ export function generateBuyerCollectionCodeClient(
     `/orders/${encodeURIComponent(orderId)}/fulfillment/collection-code`,
     {
       method: 'POST',
-      body: JSON.stringify({}),
+      body: {},
     },
   );
 }
@@ -59,7 +59,7 @@ export function confirmBuyerReceiptClient(
     `/orders/${encodeURIComponent(orderId)}/fulfillment/confirm-receipt`,
     {
       method: 'POST',
-      body: JSON.stringify(input),
+      body: input,
     },
   );
 }
@@ -72,7 +72,7 @@ export function reportBuyerFulfillmentExceptionClient(
     `/orders/${encodeURIComponent(orderId)}/fulfillment/report-exception`,
     {
       method: 'POST',
-      body: JSON.stringify(input),
+      body: input,
     },
   );
 }
@@ -94,7 +94,7 @@ export function prepareVendorFulfillmentClient(
     `/vendors/me/orders/${encodeURIComponent(orderId)}/fulfillment/prepare`,
     {
       method: 'POST',
-      body: JSON.stringify(input),
+      body: input,
     },
   );
 }
@@ -107,7 +107,7 @@ export function markVendorReadyClient(
     `/vendors/me/orders/${encodeURIComponent(orderId)}/fulfillment/ready`,
     {
       method: 'POST',
-      body: JSON.stringify(input),
+      body: input,
     },
   );
 }
@@ -120,7 +120,7 @@ export function dispatchVendorDeliveryClient(
     `/vendors/me/orders/${encodeURIComponent(orderId)}/fulfillment/dispatch`,
     {
       method: 'POST',
-      body: JSON.stringify(input),
+      body: input,
     },
   );
 }
@@ -133,7 +133,7 @@ export function markVendorOutForDeliveryClient(
     `/vendors/me/orders/${encodeURIComponent(orderId)}/fulfillment/out-for-delivery`,
     {
       method: 'POST',
-      body: JSON.stringify(input),
+      body: input,
     },
   );
 }
@@ -146,7 +146,7 @@ export function markVendorDeliveredClient(
     `/vendors/me/orders/${encodeURIComponent(orderId)}/fulfillment/delivered`,
     {
       method: 'POST',
-      body: JSON.stringify(input),
+      body: input,
     },
   );
 }
@@ -159,7 +159,7 @@ export function verifyVendorCollectionClient(
     `/vendors/me/orders/${encodeURIComponent(orderId)}/fulfillment/verify-collection`,
     {
       method: 'POST',
-      body: JSON.stringify(input),
+      body: input,
     },
   );
 }
@@ -172,7 +172,7 @@ export function reportVendorFulfillmentExceptionClient(
     `/vendors/me/orders/${encodeURIComponent(orderId)}/fulfillment/report-exception`,
     {
       method: 'POST',
-      body: JSON.stringify(input),
+      body: input,
     },
   );
 }
@@ -213,7 +213,7 @@ export function resolveAdminFulfillmentExceptionClient(
     `/admin/fulfillments/exceptions/${encodeURIComponent(exceptionId)}/resolve`,
     {
       method: 'POST',
-      body: JSON.stringify(input),
+      body: input,
     },
   );
 }

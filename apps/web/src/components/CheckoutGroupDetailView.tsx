@@ -280,6 +280,9 @@ export function CheckoutGroupDetailView({
                     vo.fulfillmentSummary != null) && (
                     <BuyerFulfillmentPanel
                       vendorOrderId={vo.id}
+                      shopName={vo.shopName}
+                      shopCounty={vo.shopCounty}
+                      shopTown={vo.shopTown}
                       onOrderUpdated={async () => {
                         const refreshed = await fetchCheckoutGroupClient(group.id);
                         setGroup(refreshed);
@@ -303,7 +306,19 @@ export function CheckoutGroupDetailView({
           <dl className="cart-summary-rows">
             <div className="cart-summary-row">
               <dt>Payment status</dt>
-              <dd>Unpaid (not processed)</dd>
+              <dd>
+                {group.status === 'PAID' || group.status === 'COMPLETED'
+                  ? 'Payment confirmed'
+                  : group.status === 'PARTIALLY_PAID'
+                    ? 'Partially paid'
+                    : group.status === 'PAYMENT_PENDING'
+                      ? 'Payment pending'
+                      : group.status === 'CANCELLED'
+                        ? 'Cancelled'
+                        : group.status === 'EXPIRED'
+                          ? 'Expired'
+                          : 'Unpaid (not processed)'}
+              </dd>
             </div>
             <div className="cart-summary-row">
               <dt>Vendor orders</dt>

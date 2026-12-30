@@ -470,7 +470,8 @@ export function CheckoutPreparationView({
             <p className="cart-summary-disclaimer">{activeQuote.pricingDisclaimer}</p>
             <p className="cart-summary-note">
               This quote does not reserve stock or create an order. Final payable totals require
-              configured delivery, tax, and payment policies.
+              configured delivery, tax, and payment policies. Delivery or shop pickup is configured
+              individually per vendor order after order creation and payment confirmation.
             </p>
 
             <div className="checkout-aside-actions">

@@ -20,7 +20,6 @@ export function AccountView({
 }) {
   const [profile, setProfile] = useState<PublicUser>(initialProfile);
   const [displayName, setDisplayName] = useState<string>(initialProfile.displayName ?? '');
-  const [phone, setPhone] = useState<string>(initialProfile.phone ?? '');
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileMessage, setProfileMessage] = useState<string | null>(null);
   const [profileError, setProfileError] = useState<string | null>(null);
@@ -37,7 +36,6 @@ export function AccountView({
     try {
       const updated = await updateAccountProfileClient({
         displayName: displayName.trim() || undefined,
-        phone: phone.trim() ? phone.trim() : null,
       });
       setProfile(updated);
       setProfileMessage('Profile updated successfully.');
@@ -153,10 +151,9 @@ export function AccountView({
               <input
                 id="account-phone"
                 type="tel"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="+2547..."
-                maxLength={32}
+                value={profile.phone ?? ''}
+                disabled
+                placeholder="Not set"
                 className="filter-input"
               />
             </div>

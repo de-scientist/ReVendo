@@ -73,7 +73,7 @@ export function resolveAdminFinReconciliationClient(
 ): Promise<FinancialReconciliationRecordDto> {
   return browserApi(
     `/admin/finance/reconciliations/${encodeURIComponent(reconciliationId)}/resolve`,
-    { method: 'POST', body: JSON.stringify(body) },
+    { method: 'POST', body },
   );
 }
 
@@ -84,7 +84,7 @@ export function listAdminHoldsClient(): Promise<FinancialHoldDto[]> {
 export function createAdminHoldClient(body: CreateFinancialHold): Promise<FinancialHoldDto> {
   return browserApi<FinancialHoldDto>('/admin/finance/holds', {
     method: 'POST',
-    body: JSON.stringify(body),
+    body,
   });
 }
 
@@ -94,7 +94,7 @@ export function releaseAdminHoldClient(
 ): Promise<FinancialHoldDto> {
   return browserApi<FinancialHoldDto>(
     `/admin/finance/holds/${encodeURIComponent(holdId)}/release`,
-    { method: 'POST', body: JSON.stringify(body) },
+    { method: 'POST', body },
   );
 }
 
@@ -122,7 +122,7 @@ export function calculateAdminSettlementClient(
 ): Promise<VendorSettlementDetail> {
   return browserApi<VendorSettlementDetail>('/admin/finance/settlements/calculate', {
     method: 'POST',
-    body: JSON.stringify(body),
+    body,
   });
 }
 
@@ -132,7 +132,7 @@ export function approveAdminSettlementClient(
 ): Promise<VendorSettlementDetail> {
   return browserApi<VendorSettlementDetail>(
     `/admin/finance/settlements/${encodeURIComponent(settlementId)}/approve`,
-    { method: 'POST', body: JSON.stringify(body) },
+    { method: 'POST', body },
   );
 }
 
@@ -142,7 +142,7 @@ export function rejectAdminSettlementClient(
 ): Promise<VendorSettlementDetail> {
   return browserApi<VendorSettlementDetail>(
     `/admin/finance/settlements/${encodeURIComponent(settlementId)}/reject`,
-    { method: 'POST', body: JSON.stringify(body) },
+    { method: 'POST', body },
   );
 }
 
@@ -152,7 +152,7 @@ export function simulateAdminPayoutClient(
 ): Promise<VendorSettlementDetail> {
   return browserApi<VendorSettlementDetail>(
     `/admin/finance/settlements/${encodeURIComponent(settlementId)}/simulate-payout`,
-    { method: 'POST', body: JSON.stringify(body) },
+    { method: 'POST', body },
   );
 }
 
