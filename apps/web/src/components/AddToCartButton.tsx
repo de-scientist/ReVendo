@@ -12,11 +12,13 @@ export function AddToCartButton({
   maxStock,
   isAuthenticated,
   returnToPath,
+  buttonLabel = 'Add to Cart',
 }: {
   productOfferId: string;
   maxStock: number;
   isAuthenticated: boolean;
   returnToPath: string;
+  buttonLabel?: string;
 }) {
   const router = useRouter();
   const maxAllowed = Math.min(maxStock, MAX_CART_ITEM_QUANTITY);
@@ -84,7 +86,7 @@ export function AddToCartButton({
           disabled={submitting}
           onClick={handleAdd}
         >
-          {submitting ? 'Adding...' : 'Add to Cart'}
+          {submitting ? 'Adding...' : buttonLabel}
         </button>
       </div>
 

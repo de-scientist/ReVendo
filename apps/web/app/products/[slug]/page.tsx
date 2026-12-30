@@ -1,28 +1,25 @@
 import type { Metadata } from 'next';
-import Image from 'next/image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import {
   type ProductOfferCondition,
   type PublicProductDetail,
+  type PublicProductListItem,
   type PublicProductOffersResponse,
 } from '@revendo/contracts';
-import { AddToCartButton } from '../../../src/components/AddToCartButton';
+import { OfferComparisonSection } from '../../../src/components/OfferComparisonSection';
 import { Pagination } from '../../../src/components/Pagination';
+import { ProductCard } from '../../../src/components/ProductCard';
 import { ProductGallery } from '../../../src/components/ProductGallery';
+import { Breadcrumbs } from '../../../src/components/ui/Breadcrumbs';
 import {
   ApiClientError,
   fetchPublicProductBySlug,
   fetchPublicProductOffers,
+  fetchPublicProducts,
 } from '../../../src/lib/api-client';
 import { getServerSessionUser } from '../../../src/lib/server-auth';
-import {
-  formatConditionLabel,
-  formatKes,
-  formatPriceRangeKes,
-  formatReturnPolicy,
-  formatWarranty,
-} from '../../../src/lib/format';
+import { formatPriceRangeKes } from '../../../src/lib/format';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,13 +31,32 @@ function firstParam(val: string | string[] | undefined): string | undefined {
   return val;
 }
 
+function minorToDecimalKes(minor: string): string {
+  const value = BigInt(minor);
+  const whole = value / 100n;
+  const frac = (value % 100n).toString().padStart(2, '0');
+  return `${whole}.${frac}`;
+}
+
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { slug } = await params;
   try {
     const product = await fetchPublicProductBySlug(slug);
+    const description = product.description.slice(0, 160);
+    const primaryImage = product.media[0]?.url;
+
     return {
       title: `${product.name} (${product.brand.name} ${product.model})`,
-      description: product.description.slice(0, 160),
+      description,
+      alternates: {
+        canonical: `/products/${product.slug}`,
+      },
+      openGraph: {
+        title: `${product.name} — ${product.brand.name}`,
+        description,
+        type: 'website',
+        ...(primaryImage ? { images: [{ url: primaryImage, alt: product.name }] } : {}),
+      },
     };
   } catch {
     return {
@@ -86,37 +102,72 @@ export default async function ProductDetailPage({
     throw err;
   }
 
-  let offersRes: PublicProductOffersResponse | null = null;
-  try {
-    offersRes = await fetchPublicProductOffers(slug, {
+  const [offersResult, relatedResult, sessionUser] = await Promise.all([
+    fetchPublicProductOffers(slug, {
       page: offerPage,
       pageSize: 20,
       condition: offerCondition,
       sort: offerSort,
-    });
-  } catch {
-    offersRes = null;
-  }
+    }).catch(() => null as PublicProductOffersResponse | null),
+    fetchPublicProducts({
+      categorySlug: product.category.slug,
+      page: 1,
+      pageSize: 5,
+      sort: 'newest',
+    }).catch(() => null),
+    getServerSessionUser(),
+  ]);
 
-  const sessionUser = await getServerSessionUser();
+  const offersRes = offersResult;
+  const relatedProducts: PublicProductListItem[] = relatedResult
+    ? relatedResult.data.filter((item) => item.id !== product.id).slice(0, 4)
+    : [];
+
+  const structuredData: Record<string, unknown> = {
+    '@context': 'https://schema.org',
+    '@type': 'Product',
+    name: product.name,
+    description: product.description,
+    brand: {
+      '@type': 'Brand',
+      name: product.brand.name,
+    },
+    model: product.model,
+    ...(product.manufacturerPartNumber ? { mpn: product.manufacturerPartNumber } : {}),
+    ...(product.gtin ? { gtin: product.gtin } : {}),
+    ...(product.media.length > 0 ? { image: product.media.map((m) => m.url) } : {}),
+    ...(product.offerSummary.offerCount > 0
+      ? {
+          offers: {
+            '@type': 'AggregateOffer',
+            priceCurrency: 'KES',
+            lowPrice: minorToDecimalKes(product.offerSummary.lowestPriceMinor),
+            highPrice: minorToDecimalKes(product.offerSummary.highestPriceMinor),
+            offerCount: product.offerSummary.offerCount,
+            availability: 'https://schema.org/InStock',
+          },
+        }
+      : {}),
+  };
 
   return (
     <main className="container catalogue-page">
-      <nav className="breadcrumbs" aria-label="Breadcrumb">
-        <Link href="/products">Catalogue</Link>
-        {product.categoryPath.map((cat) => (
-          <span key={cat.id}>
-            {' / '}
-            <Link href={`/products?category=${encodeURIComponent(cat.slug)}`}>
-              {cat.name}
-            </Link>
-          </span>
-        ))}
-        <span>
-          {' / '}
-          <strong aria-current="page">{product.name}</strong>
-        </span>
-      </nav>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+      />
+
+      <Breadcrumbs
+        items={[
+          { label: 'Home', href: '/' },
+          { label: 'Catalogue', href: '/products' },
+          ...product.categoryPath.map((cat) => ({
+            label: cat.name,
+            href: `/products?category=${encodeURIComponent(cat.slug)}`,
+          })),
+          { label: product.name },
+        ]}
+      />
 
       <div className="product-detail-grid">
         <ProductGallery media={product.media} productName={product.name} />
@@ -152,9 +203,17 @@ export default async function ProductDetailPage({
           </p>
           <p className="product-card-offers">
             {product.offerSummary.offerCount}{' '}
-            {product.offerSummary.offerCount === 1 ? 'eligible vendor offer' : 'eligible vendor offers'}{' '}
+            {product.offerSummary.offerCount === 1
+              ? 'eligible vendor offer'
+              : 'eligible vendor offers'}{' '}
             in stock
           </p>
+
+          <div style={{ marginTop: '12px' }}>
+            <a href="#vendor-offers" className="btn btn-primary btn-sm">
+              Compare Vendor Offers ({product.offerSummary.offerCount})
+            </a>
+          </div>
 
           <div className="canonical-callout">
             <strong>Canonical Product Model:</strong> Specifications describe the shared model.
@@ -189,7 +248,7 @@ export default async function ProductDetailPage({
         </section>
       )}
 
-      <section className="offers-section" aria-label="Vendor offers comparison">
+      <section id="vendor-offers" className="offers-section" aria-label="Vendor offers comparison">
         <div className="results-toolbar">
           <h2 className="section-heading" style={{ margin: 0 }}>
             Compare Vendor Offers ({offersRes?.total ?? product.offerSummary.offerCount})
@@ -247,110 +306,11 @@ export default async function ProductDetailPage({
           </div>
         ) : (
           <>
-            <div className="offers-list">
-              {offersRes.data.map((offer) => (
-                <article key={offer.id} className="offer-row">
-                  <div>
-                    <div className="offer-shop-header">
-                      {offer.shop.logoMedia && (
-                        <Image
-                          src={offer.shop.logoMedia.url}
-                          alt={offer.shop.logoMedia.altText ?? offer.shop.name}
-                          width={offer.shop.logoMedia.width ?? 40}
-                          height={offer.shop.logoMedia.height ?? 40}
-                          className="shop-logo-sm"
-                          unoptimized
-                        />
-                      )}
-                      <div>
-                        <Link
-                          href={`/shops/${offer.shop.slug}`}
-                          className="offer-shop-link"
-                        >
-                          {offer.shop.name}
-                        </Link>
-                        {(offer.shop.town || offer.shop.county) && (
-                          <div style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>
-                            {[offer.shop.town, offer.shop.county].filter(Boolean).join(', ')}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    {offer.offerTitle && (
-                      <p style={{ margin: '6px 0 4px', fontWeight: 700 }}>{offer.offerTitle}</p>
-                    )}
-                    {offer.offerDescription && (
-                      <p style={{ margin: '4px 0', fontSize: '0.9rem', color: 'var(--muted)' }}>
-                        {offer.offerDescription}
-                      </p>
-                    )}
-
-                    {offer.media && offer.media.length > 0 && (
-                      <div className="offer-media-strip">
-                        {offer.media.map((img) => (
-                          <Image
-                            key={img.id}
-                            src={img.url}
-                            alt={img.altText ?? `${offer.shop.name} offer image`}
-                            width={img.width ?? 120}
-                            height={img.height ?? 90}
-                            unoptimized
-                          />
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '0.88rem' }}>
-                    <div>
-                      <span className="condition-badge">
-                        {formatConditionLabel(offer.condition)}
-                      </span>
-                    </div>
-                    <div>
-                      <strong>Availability:</strong> In stock ({offer.stockQuantity} available)
-                    </div>
-                    <div>
-                      <strong>Warranty:</strong>{' '}
-                      {formatWarranty(
-                        offer.warrantyType,
-                        offer.warrantyDurationMonths,
-                        offer.warrantyDescription,
-                      )}
-                    </div>
-                    <div>
-                      <strong>Returns:</strong>{' '}
-                      {formatReturnPolicy(
-                        offer.returnPolicyType,
-                        offer.returnWindowDays,
-                        offer.returnPolicyDescription,
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="offer-price-col">
-                    <p className="offer-price">{formatKes(offer.priceMinor)}</p>
-                    <p style={{ margin: '4px 0 10px', fontSize: '0.8rem', color: 'var(--muted)' }}>
-                      SKU: {offer.vendorSku}
-                    </p>
-                    <AddToCartButton
-                      productOfferId={offer.id}
-                      maxStock={offer.stockQuantity}
-                      isAuthenticated={Boolean(sessionUser)}
-                      returnToPath={`/products/${product.slug}`}
-                    />
-                    <Link
-                      href={`/shops/${offer.shop.slug}`}
-                      className="btn-secondary btn-sm"
-                      style={{ marginTop: '10px', display: 'inline-block' }}
-                    >
-                      Visit Shop
-                    </Link>
-                  </div>
-                </article>
-              ))}
-            </div>
+            <OfferComparisonSection
+              offers={offersRes.data}
+              productSlug={product.slug}
+              isAuthenticated={Boolean(sessionUser)}
+            />
 
             <Pagination
               page={offersRes.page}
@@ -365,6 +325,27 @@ export default async function ProductDetailPage({
           </>
         )}
       </section>
+
+      {relatedProducts.length > 0 && (
+        <section className="home-section" aria-label="Related products">
+          <div className="section-header-row">
+            <h2 className="section-heading" style={{ margin: 0 }}>
+              More in {product.category.name}
+            </h2>
+            <Link
+              href={`/products?category=${encodeURIComponent(product.category.slug)}`}
+              className="section-link"
+            >
+              View category →
+            </Link>
+          </div>
+          <div className="product-grid">
+            {relatedProducts.map((item) => (
+              <ProductCard key={item.id} product={item} />
+            ))}
+          </div>
+        </section>
+      )}
     </main>
   );
 }
