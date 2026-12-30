@@ -5,6 +5,7 @@ import type {
   FinancialHoldDto,
   JournalEntrySummary,
   VendorBalanceSummary,
+  VendorSettlementDetail,
   VendorSettlementSummary,
 } from '@revendo/contracts';
 import { AlertBanner, EmptyState, LoadingState } from '../../../src/components/ui/States';
@@ -12,6 +13,7 @@ import { Badge, type BadgeTone } from '../../../src/components/ui/StatusBadge';
 import { BrowserApiError } from '../../../src/lib/browser-api';
 import {
   getVendorFinanceSummaryClient,
+  getVendorSettlementDetailClient,
   listVendorFinanceLedgerClient,
   listVendorSettlementsClient,
 } from '../../../src/lib/finance-api';
@@ -35,6 +37,8 @@ export default function VendorFinancePage() {
   const [balance, setBalance] = useState<VendorBalanceSummary | null>(null);
   const [holds, setHolds] = useState<FinancialHoldDto[]>([]);
   const [settlements, setSettlements] = useState<VendorSettlementSummary[]>([]);
+  const [selectedSettlement, setSelectedSettlement] = useState<VendorSettlementDetail | null>(null);
+  const [loadingDetail, setLoadingDetail] = useState(false);
   const [ledger, setLedger] = useState<JournalEntrySummary[]>([]);
 
   const loadAll = useCallback(async () => {
@@ -61,12 +65,35 @@ export default function VendorFinancePage() {
     void loadAll();
   }, [loadAll]);
 
+  const handleInspectSettlement = async (settlementId: string) => {
+    if (selectedSettlement?.id === settlementId) {
+      setSelectedSettlement(null);
+      return;
+    }
+    setLoadingDetail(true);
+    setError(null);
+    try {
+      const detail = await getVendorSettlementDetailClient(settlementId);
+      setSelectedSettlement(detail);
+    } catch (err) {
+      setError(err instanceof BrowserApiError ? err.message : 'Unable to load settlement details.');
+    } finally {
+      setLoadingDetail(false);
+    }
+  };
+
   if (loading) {
     return <LoadingState label="Loading your shop financial summary..." />;
   }
 
   return (
     <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-semibold text-slate-900">Finance &amp; Settlements</h1>
+        <p className="text-sm text-slate-600">
+          Ledger-derived vendor payables, active holds, settlement batches, and payout status.
+        </p>
+      </div>
       <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
         <strong>Settlement Notice:</strong> Balances below are derived strictly from posted double-entry
         ledger records for your shop. Live disbursements remain disabled in Phase 6.8; any settlement
@@ -171,6 +198,7 @@ export default function VendorFinancePage() {
                   <th className="px-4 py-3 text-right">Commission</th>
                   <th className="px-4 py-3 text-right">Net Payable</th>
                   <th className="px-4 py-3">Mode</th>
+                  <th className="px-4 py-3">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -184,10 +212,94 @@ export default function VendorFinancePage() {
                     <td className="px-4 py-3 text-right font-mono">{formatKes(s.commissionDeductedMinor)}</td>
                     <td className="px-4 py-3 text-right font-mono font-semibold">{formatKes(s.netPayableMinor)}</td>
                     <td className="px-4 py-3 text-xs">{s.isSimulated ? 'SIMULATED' : 'LIVE'}</td>
+                    <td className="px-4 py-3">
+                      <button
+                        type="button"
+                        className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                        disabled={loadingDetail}
+                        onClick={() => void handleInspectSettlement(s.id)}
+                      >
+                        {selectedSettlement?.id === s.id ? 'Hide' : 'Inspect'}
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {selectedSettlement && (
+          <div className="mt-4 rounded-lg border border-slate-200 bg-white p-4 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900">
+                  Settlement Detail · <span className="font-mono">{selectedSettlement.settlementRef}</span>
+                </h3>
+                <p className="text-xs text-slate-500">
+                  {selectedSettlement.isSimulated
+                    ? 'SIMULATED mode — approvals and payout instructions do not execute real-money transfers.'
+                    : 'Live mode'}
+                </p>
+              </div>
+              <Badge tone={STATUS_TONE[selectedSettlement.status] ?? 'neutral'}>
+                {selectedSettlement.status}
+              </Badge>
+            </div>
+
+            <div>
+              <h4 className="text-xs font-semibold uppercase text-slate-500">
+                Settlement Items ({selectedSettlement.items.length})
+              </h4>
+              {selectedSettlement.items.length === 0 ? (
+                <p className="mt-1 text-xs text-slate-500">No items in this settlement batch.</p>
+              ) : (
+                <div className="mt-1 space-y-1 text-xs">
+                  {selectedSettlement.items.map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex flex-wrap justify-between border-b border-slate-100 py-1"
+                    >
+                      <span className="font-mono">
+                        Order {item.vendorOrderNumber ?? item.vendorOrderId}
+                      </span>
+                      <span>
+                        Gross {formatKes(item.grossAmountMinor)} · Commission{' '}
+                        {formatKes(item.commissionMinor)} · Net{' '}
+                        <strong>{formatKes(item.netEligibleMinor)}</strong>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div>
+              <h4 className="text-xs font-semibold uppercase text-slate-500">
+                Payout Instructions ({selectedSettlement.payoutInstructions.length})
+              </h4>
+              {selectedSettlement.payoutInstructions.length === 0 ? (
+                <p className="mt-1 text-xs text-slate-500">
+                  No payout instruction has been created for this settlement yet.
+                </p>
+              ) : (
+                <div className="mt-1 space-y-1 text-xs">
+                  {selectedSettlement.payoutInstructions.map((pi) => (
+                    <div
+                      key={pi.id}
+                      className="flex flex-wrap items-center justify-between border-b border-slate-100 py-1"
+                    >
+                      <span>
+                        <span className="font-mono">{pi.instructionRef}</span> · {pi.provider} ·{' '}
+                        <Badge tone={STATUS_TONE[pi.status] ?? 'neutral'}>{pi.status}</Badge>{' '}
+                        {pi.isSimulated ? '(SIMULATED — not real money)' : ''}
+                      </span>
+                      <span className="font-mono font-semibold">{formatKes(pi.amountMinor)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
       </div>

@@ -193,3 +193,12 @@ export function listVendorSettlementsClient(
     { method: 'GET' },
   );
 }
+
+export function getVendorSettlementDetailClient(
+  settlementId: string,
+): Promise<VendorSettlementDetail> {
+  return browserApi<VendorSettlementDetail>(
+    `/vendors/me/finance/settlements/${encodeURIComponent(settlementId)}`,
+    { method: 'GET' },
+  );
+}
