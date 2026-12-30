@@ -123,17 +123,63 @@ When unset, `SlaMonitorService` records `status: 'UNCONFIGURED'` and surfaces `U
 
 ## 8. Local Development & Testing
 
+### Local Redis Setup (WSL2 Ubuntu-24.04 or Docker)
+When Docker is unavailable on Windows, ReVendo supports a local-only Redis instance in WSL2 (`Ubuntu-24.04`) bound to loopback (`127.0.0.1:6379`, `protected-mode yes`):
+
 ```powershell
-# Start Postgres & Redis (when Docker is available)
-docker compose up -d postgres redis
+# Install Redis inside WSL2 Ubuntu-24.04 (one-time)
+wsl -d Ubuntu-24.04 -u root -- bash -c "DEBIAN_FRONTEND=noninteractive apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y redis-server"
 
-# Apply migrations & generate Prisma client
-npx prisma migrate deploy --schema prisma/schema.prisma
-npx prisma generate --schema prisma/schema.prisma
+# Start, verify, and stop Redis cleanly
+wsl -d Ubuntu-24.04 -u root -- service redis-server start
+wsl -d Ubuntu-24.04 -u root -- redis-cli -h 127.0.0.1 -p 6379 ping
+wsl -d Ubuntu-24.04 -u root -- service redis-server stop
+```
 
+> **Note:** In WSL2 without an active foreground process, the WSL VM may idle-shutdown after ~10-15 seconds. Keep a WSL session open (or `docker compose up -d postgres redis` when Docker is available) during local worker/integration runs. Production deployments must use a managed TLS-enabled Redis (`rediss://`) with explicit `REDIS_URL`/`REDIS_HOST` and `REDIS_REQUIRED=true`.
+
+### BullMQ Worker Execution & Health Interpretation
+- Start API + in-process workers locally with `WORKERS_ENABLED=true` and `REDIS_REQUIRED=true`.
+- **Queue Health (`/admin/operations`):**
+  - `READY`: Redis is reachable and the BullMQ `Queue` is initialized.
+  - `NOT_INITIALIZED` / `UNAVAILABLE`: Redis is unreachable or `QueueService` did not initialize (e.g. `NODE_ENV=test` without `REDIS_REQUIRED=true`).
+  - `workerActive`: `true` when `WORKERS_ENABLED=true` and the queue's `Worker` is running.
+- **Outbox Health (`/admin/operations`):**
+  - `pendingCount` / `oldestPendingAgeSeconds`: Backlog waiting for dispatch; rising values indicate Redis unavailability or worker lag.
+  - `expiredLeaseCount`: `PROCESSING` rows whose `leaseExpiresAt < NOW()`; automatically reclaimed by `OutboxService.claimBatch()` on the next poll cycle. Stale dispatchers are prevented from overwriting newer claims via `claimedBy` + `PROCESSING` conditional updates.
+  - `deadLetterCount`: Events that exhausted `maxAttempts` (`5` by default). Inspect `lastError` in `/admin/operations`, fix the root cause, and click **Requeue** (audited as `ADMIN_OUTBOX_EVENT_REQUEUED`).
+
+### Dead-Letter Inspection & Manual Job Retry
+- Exhausted BullMQ jobs remain in the BullMQ `failed` set (up to `removeOnFail: { count: 1000, age: 604800 }`) and are recorded in `JobExecution` (`DEAD_LETTER`) with an `OperationalAlert` (`QUEUE`).
+- Clicking **Retry Job** in `/admin/operations` (`POST /api/v1/admin/operations/jobs/:id/retry`) resets `JobExecution.status` to `PENDING`, records `ADMIN_JOB_EXECUTION_RETRY_REQUESTED` in `AuditLog`, and either requeues an un-published `OutboxEvent`, retries the failed BullMQ job (`bullJob.retry('failed')`), or re-enqueues using the original stable `jobKey` (`outbox-<id>`). Database idempotency (`JobExecution.jobKey`) prevents duplicate business effects.
+
+### Verification Commands
+```powershell
 # Typecheck, lint, unit & integration tests
 npm run typecheck
 npm run lint
-npm run test
-npm run test:integration
+npm run test --workspace=@revendo/contracts
+npm run test --workspace=@revendo/web
+npm run test --workspace=@revendo/api
+npm run test:integration --workspace=@revendo/api
+
+# Live Redis/BullMQ & Outbox reliability suite only
+npm run test:integration --workspace=@revendo/api -- phase6-9r-redis-bullmq.integration.spec.ts
+
+# Playwright E2E (requires API running with WORKERS_ENABLED=true & built web app)
+npm run test:e2e --workspace=@revendo/web -- phase6-9-operations.spec.ts
 ```
+
+## 9. Phase 6.9-R Verification Summary & Migration Notes
+
+- **Migration `20261231000000_phase6_9_background_processing_notifications`:**
+  - Verified applied in `_prisma_migrations` (`finished_at = 2026-12-29T18:38:51.439Z`, `applied_steps_count = 1`) and `npx prisma migrate status --schema prisma/schema.prisma` reports `Database schema is up to date!` across all 18 migrations.
+  - The `20261231000000` prefix reflects sequential manual naming after `20261230180000_phase6_8_financial_ledger_settlement`; because it is the latest migration in `prisma/migrations/` and already applied, it causes no ordering or deployment conflict (future migrations must use timestamps `> 20261231000000`).
+- **Defects Identified & Remediated in Phase 6.9-R:**
+  1. `RedisService.ping()` could hang when `ioredis` was in `reconnecting` state (due to `maxRetriesPerRequest: null` and offline queueing) and could fail permanently after `maxRetries` transitioned the client to `end`. Fixed by disabling offline queueing on the health-check client, bounding `ping()` with a timeout, recreating closed clients, and enabling `allowInfiniteRetry` for BullMQ `Queue`/`Worker` connections.
+  2. `OutboxService.markPublished()` and `markFailedOrDeadLetter()` updated by `id` alone without checking `status = PROCESSING` and `claimedBy`. Fixed with conditional `updateMany` guards so stale dispatchers cannot overwrite reclaimed outcomes.
+  3. `OperationsService.retryJobExecution()` did not retry/re-enqueue BullMQ jobs whose `OutboxEvent` was already `PUBLISHED`. Fixed to retry failed BullMQ jobs or re-enqueue with the original `jobKey`.
+- **Remaining Limitations:**
+  - External SMTP/email delivery remains disabled in local/test mode (`emailStatus = NOT_APPLICABLE`); in-app notifications are the verified dependable channel.
+  - SLA threshold env vars (`SLA_FULFILLMENT_*`, `SLA_RETURN_INSPECTION_HOURS`, `SLA_DISPUTE_RESPONSE_HOURS`) remain intentionally `UNCONFIGURED` pending owner decisions.
+  - One pre-existing unrelated Phase 3.6 test (`public-catalogue.integration.spec.ts` line 757, brand `productCount` in shared test DB) failed during the full integration run and is outside Phase 6.9 scope.
