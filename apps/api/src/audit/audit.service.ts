@@ -56,11 +56,16 @@ export class AuditService {
       );
     }
 
-    const { page, pageSize, entityType, action, actorId } = parsed.data;
+    const { page, pageSize, entityType, action, actorId, fromDate, toDate } = parsed.data;
+    const createdAtFilter: Prisma.DateTimeFilter = {
+      ...(fromDate ? { gte: new Date(fromDate) } : {}),
+      ...(toDate ? { lte: new Date(toDate) } : {}),
+    };
     const where: Prisma.AuditLogWhereInput = {
       ...(entityType ? { entityType } : {}),
       ...(action ? { action: { contains: action, mode: 'insensitive' } } : {}),
       ...(actorId ? { actorId } : {}),
+      ...(fromDate || toDate ? { createdAt: createdAtFilter } : {}),
     };
 
     const [total, rows] = await this.prisma.$transaction([

@@ -13,6 +13,9 @@ export default function AdminAuditPage() {
   const [page, setPage] = useState(1);
   const [entityType, setEntityType] = useState('');
   const [action, setAction] = useState('');
+  const [actorId, setActorId] = useState('');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
 
   const loadAudit = useCallback(async () => {
     setLoading(true);
@@ -23,6 +26,9 @@ export default function AdminAuditPage() {
         pageSize: 25,
         entityType: entityType.trim() || undefined,
         action: action.trim() || undefined,
+        actorId: actorId.trim() || undefined,
+        fromDate: fromDate ? new Date(`${fromDate}T00:00:00.000Z`).toISOString() : undefined,
+        toDate: toDate ? new Date(`${toDate}T23:59:59.999Z`).toISOString() : undefined,
       });
       const res = await browserApi<AdminAuditLogListResponse>(`/admin/audit${qs}`);
       setEntries(res.data);
@@ -32,7 +38,7 @@ export default function AdminAuditPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, entityType, action]);
+  }, [page, entityType, action, actorId, fromDate, toDate]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -77,10 +83,14 @@ export default function AdminAuditPage() {
               <option value="ProductOffer">ProductOffer</option>
               <option value="MediaAsset">MediaAsset</option>
               <option value="User">User</option>
+              <option value="CheckoutGroup">CheckoutGroup</option>
+              <option value="VendorSettlement">VendorSettlement</option>
+              <option value="JobExecution">JobExecution</option>
+              <option value="OutboxEvent">OutboxEvent</option>
             </select>
           </div>
 
-          <div className="form-field" style={{ flex: 1, minWidth: '220px' }}>
+          <div className="form-field" style={{ flex: 1, minWidth: '180px' }}>
             <label htmlFor="audit-action" className="form-label">
               Action Filter
             </label>
@@ -92,6 +102,55 @@ export default function AdminAuditPage() {
               value={action}
               onChange={(e) => {
                 setAction(e.target.value);
+                setPage(1);
+              }}
+            />
+          </div>
+
+          <div className="form-field" style={{ minWidth: '160px' }}>
+            <label htmlFor="audit-actor" className="form-label">
+              Actor ID
+            </label>
+            <input
+              id="audit-actor"
+              type="text"
+              className="form-input"
+              placeholder="User ID..."
+              value={actorId}
+              onChange={(e) => {
+                setActorId(e.target.value);
+                setPage(1);
+              }}
+            />
+          </div>
+
+          <div className="form-field" style={{ minWidth: '150px' }}>
+            <label htmlFor="audit-from" className="form-label">
+              From Date
+            </label>
+            <input
+              id="audit-from"
+              type="date"
+              className="form-input"
+              value={fromDate}
+              onChange={(e) => {
+                setFromDate(e.target.value);
+                setPage(1);
+              }}
+            />
+          </div>
+
+          <div className="form-field" style={{ minWidth: '150px' }}>
+            <label htmlFor="audit-to" className="form-label">
+              To Date
+            </label>
+            <input
+              id="audit-to"
+              type="date"
+              className="form-input"
+              value={toDate}
+              onChange={(e) => {
+                setToDate(e.target.value);
                 setPage(1);
               }}
             />

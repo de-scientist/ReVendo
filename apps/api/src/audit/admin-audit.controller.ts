@@ -1,9 +1,10 @@
 import { Controller, Get, Query, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { Type } from 'class-transformer';
-import { IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { IsInt, IsISO8601, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
 import type { AdminAuditLogListResponse } from '@revendo/contracts';
 import { SessionAuthGuard } from '../auth/session-auth.guard';
+import { RequireAdminPermissions } from '../authorization/admin-permissions.decorator';
 import { RequireCapabilities } from '../authorization/capabilities.decorator';
 import { CapabilitiesGuard } from '../authorization/capabilities.guard';
 import { AuditService } from './audit.service';
@@ -39,11 +40,20 @@ export class AdminListAuditLogsQueryDto {
   @MinLength(1)
   @MaxLength(30)
   actorId?: string;
+
+  @IsOptional()
+  @IsISO8601()
+  fromDate?: string;
+
+  @IsOptional()
+  @IsISO8601()
+  toDate?: string;
 }
 
 @Controller('admin/audit')
 @UseGuards(SessionAuthGuard, CapabilitiesGuard)
 @RequireCapabilities('ADMIN')
+@RequireAdminPermissions('ADMIN_AUDIT_READ')
 export class AdminAuditController {
   constructor(private readonly auditService: AuditService) {}
 

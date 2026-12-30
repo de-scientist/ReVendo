@@ -247,9 +247,12 @@ export default function AdminFinancePage() {
   return (
     <div className="space-y-6">
       <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
-        <strong>Accounting &amp; Simulation Boundary:</strong> Live payouts are strictly disabled (
-        <code>PAYOUTS_LIVE_ENABLED=false</code>). Approved settlements do not move real funds; only
-        explicitly labeled simulated payouts are permitted in Phase 6.8.
+        <strong>Accounting &amp; Simulation Boundary:</strong> Live payments, refunds, and payouts
+        are strictly disabled (<code>PAYMENTS_LIVE_ENABLED=false</code>,{' '}
+        <code>REFUNDS_LIVE_ENABLED=false</code>, <code>PAYOUTS_LIVE_ENABLED=false</code>).
+        Approved settlements do not move real funds; only explicitly labeled simulated payouts are
+        permitted. Historical payment capture posting mappings remain subject to independent
+        accounting review prior to production financial activation.
       </div>
 
       {error && <AlertBanner tone="danger" title="Finance Error" message={error} />}
