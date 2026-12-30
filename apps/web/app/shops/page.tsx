@@ -3,6 +3,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import type { PublicShopListResponse } from '@revendo/contracts';
 import { Pagination } from '../../src/components/Pagination';
+import { Breadcrumbs } from '../../src/components/ui/Breadcrumbs';
 import { fetchPublicShops } from '../../src/lib/api-client';
 
 export const dynamic = 'force-dynamic';
@@ -49,6 +50,7 @@ export default async function ShopsPage({
 
   return (
     <main className="container catalogue-page">
+      <Breadcrumbs items={[{ label: 'Home', href: '/' }, { label: 'Vendor Shops' }]} />
       <div className="page-header">
         <h1>Approved Vendor Shops</h1>
         <p className="page-subtitle">
