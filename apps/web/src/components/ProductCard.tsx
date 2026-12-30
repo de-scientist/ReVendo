@@ -1,14 +1,10 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import type { PublicProductListItem } from '@revendo/contracts';
-import { formatPriceRangeKes } from '../lib/format';
+import { PriceDisplay } from './ui/PriceDisplay';
 
 export function ProductCard({ product }: { product: PublicProductListItem }) {
   const { offerSummary, primaryMedia } = product;
-  const priceLabel = formatPriceRangeKes(
-    offerSummary.lowestPriceMinor,
-    offerSummary.highestPriceMinor,
-  );
   const offerLabel =
     offerSummary.offerCount === 1
       ? '1 vendor offer'
@@ -23,6 +19,7 @@ export function ProductCard({ product }: { product: PublicProductListItem }) {
             alt={primaryMedia.altText ?? product.name}
             width={primaryMedia.width ?? 600}
             height={primaryMedia.height ?? 450}
+            loading="lazy"
             unoptimized
           />
         ) : (
@@ -46,7 +43,13 @@ export function ProductCard({ product }: { product: PublicProductListItem }) {
 
         <div className="product-card-footer">
           <div>
-            <p className="product-card-price">{priceLabel}</p>
+            <p className="product-card-price">
+              <PriceDisplay
+                priceMinor={offerSummary.lowestPriceMinor}
+                highestPriceMinor={offerSummary.highestPriceMinor}
+                size="md"
+              />
+            </p>
             <p className="product-card-offers">{offerLabel}</p>
           </div>
           <span className="stock-badge">In stock</span>

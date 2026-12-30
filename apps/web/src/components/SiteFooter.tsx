@@ -35,9 +35,6 @@ export function SiteFooter() {
               <Link href="/shops">Vendor Shops</Link>
             </li>
             <li>
-              <Link href="/cart">Shopping Cart</Link>
-            </li>
-            <li>
               <Link href="/orders">Order Tracking</Link>
             </li>
           </ul>

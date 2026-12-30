@@ -171,6 +171,20 @@ export class BrandsService {
 
     const where: Prisma.BrandWhereInput = {
       status: BrandStatus.ACTIVE,
+      ...(categoryIds !== undefined
+        ? {
+            products: {
+              some: {
+                status: ProductStatus.ACTIVE,
+                category: {
+                  status: CategoryStatus.ACTIVE,
+                  id: { in: categoryIds },
+                },
+                offers: { some: ACTIVE_PUBLIC_OFFER_WHERE },
+              },
+            },
+          }
+        : {}),
       ...(search
         ? {
             OR: [

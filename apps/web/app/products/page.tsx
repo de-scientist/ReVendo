@@ -10,12 +10,13 @@ import {
 import { CatalogueFilters } from '../../src/components/CatalogueFilters';
 import { Pagination } from '../../src/components/Pagination';
 import { ProductCard } from '../../src/components/ProductCard';
+import { Breadcrumbs } from '../../src/components/ui/Breadcrumbs';
 import {
   fetchPublicBrands,
   fetchPublicCategories,
   fetchPublicProducts,
 } from '../../src/lib/api-client';
-import { parseKesToMinor } from '../../src/lib/format';
+import { formatConditionLabel, parseKesToMinor } from '../../src/lib/format';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,6 +35,29 @@ function firstParam(val: string | string[] | undefined): string | undefined {
 
 const VALID_CONDITIONS = new Set<string>(['NEW', 'USED', 'REFURBISHED', 'OPEN_BOX']);
 const VALID_SORTS = new Set<string>(['relevance', 'newest', 'price_asc', 'price_desc', 'name_asc']);
+
+function buildFilterHref(
+  base: Record<string, string | undefined>,
+  omitKey: string,
+): string {
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(base)) {
+    if (k === omitKey || !v) continue;
+    params.set(k, v);
+  }
+  const qs = params.toString();
+  return qs ? `/products?${qs}` : '/products';
+}
+
+function findCategoryName(nodes: CategoryTreeNode[], slug?: string): string | undefined {
+  if (!slug) return undefined;
+  for (const node of nodes) {
+    if (node.slug === slug) return node.name;
+    const child = findCategoryName(node.children, slug);
+    if (child) return child;
+  }
+  return undefined;
+}
 
 export default async function ProductsPage({
   searchParams,
@@ -99,14 +123,63 @@ export default async function ProductsPage({
     }
   }
 
+  const activeCategoryName = findCategoryName(categories, category);
+  const currentParams: Record<string, string | undefined> = {
+    search,
+    category,
+    brand,
+    condition,
+    minKes,
+    maxKes,
+    sort,
+  };
+  const activeChips: Array<{ key: string; label: string }> = [];
+  if (search) activeChips.push({ key: 'search', label: `Search: "${search}"` });
+  if (category) activeChips.push({ key: 'category', label: `Category: ${activeCategoryName ?? category}` });
+  if (brand) {
+    const brandName = brands.find((b) => b.slug === brand)?.name ?? brand;
+    activeChips.push({ key: 'brand', label: `Brand: ${brandName}` });
+  }
+  if (condition) activeChips.push({ key: 'condition', label: `Condition: ${formatConditionLabel(condition)}` });
+  if (minKes) activeChips.push({ key: 'minKes', label: `Min: KSh ${minKes}` });
+  if (maxKes) activeChips.push({ key: 'maxKes', label: `Max: KSh ${maxKes}` });
+
   return (
     <main className="container catalogue-page">
+      <Breadcrumbs
+        items={[
+          { label: 'Home', href: '/' },
+          activeCategoryName
+            ? { label: 'Catalogue', href: '/products' }
+            : { label: 'Catalogue' },
+          ...(activeCategoryName ? [{ label: activeCategoryName }] : []),
+        ]}
+      />
       <div className="page-header">
-        <h1>Public Catalogue</h1>
+        <h1>{activeCategoryName ?? 'Public Catalogue'}</h1>
         <p className="page-subtitle">
           Browse canonical products and compare real offers from approved vendors in Kenya.
         </p>
       </div>
+
+      {activeChips.length > 0 && (
+        <div className="active-filters-bar" aria-label="Active filters">
+          {activeChips.map((chip) => (
+            <Link
+              key={chip.key}
+              href={buildFilterHref(currentParams, chip.key)}
+              className="filter-chip"
+              aria-label={`Remove ${chip.label} filter`}
+            >
+              <span>{chip.label}</span>
+              <span aria-hidden="true">×</span>
+            </Link>
+          ))}
+          <Link href="/products" className="section-link" style={{ fontSize: '0.85rem' }}>
+            Clear all
+          </Link>
+        </div>
+      )}
 
       <div className="catalogue-layout">
         <CatalogueFilters
