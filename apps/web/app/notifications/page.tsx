@@ -1,20 +1,29 @@
+import type { Metadata } from 'next';
 import { NotificationsView } from '../../src/components/NotificationsView';
-import { SiteFooter } from '../../src/components/SiteFooter';
-import { SiteHeader } from '../../src/components/SiteHeader';
+import { Breadcrumbs } from '../../src/components/ui/Breadcrumbs';
 import { requireAuthenticatedUser } from '../../src/lib/server-auth';
 
 export const dynamic = 'force-dynamic';
 
+export const metadata: Metadata = {
+  title: 'Notifications',
+  description: 'View order, payment, fulfillment, and account notifications.',
+  robots: { index: false, follow: false },
+};
+
 export default async function NotificationsPage() {
-  const user = await requireAuthenticatedUser('/notifications');
+  await requireAuthenticatedUser('/notifications');
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
-      <SiteHeader user={user} />
-      <main className="container" style={{ flex: 1, padding: '24px 16px' }}>
-        <NotificationsView />
-      </main>
-      <SiteFooter />
-    </div>
+    <main className="container catalogue-page">
+      <Breadcrumbs
+        items={[
+          { label: 'Home', href: '/' },
+          { label: 'My Account', href: '/account' },
+          { label: 'Notifications' },
+        ]}
+      />
+      <NotificationsView />
+    </main>
   );
 }

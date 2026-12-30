@@ -32,6 +32,24 @@ const FULFILLMENT_LABELS: Record<FulfillmentStatus, { label: string; tone: Badge
   EXCEPTION: { label: 'Exception', tone: 'danger' },
 };
 
+const DELIVERY_STEPS: Array<{ status: FulfillmentStatus; label: string }> = [
+  { status: 'PENDING', label: 'Order received' },
+  { status: 'PREPARING', label: 'Preparing' },
+  { status: 'READY_FOR_HANDOVER', label: 'Ready for handover' },
+  { status: 'IN_TRANSIT', label: 'In transit' },
+  { status: 'OUT_FOR_DELIVERY', label: 'Out for delivery' },
+  { status: 'DELIVERED', label: 'Delivered' },
+  { status: 'COMPLETED', label: 'Completed' },
+];
+
+const COLLECTION_STEPS: Array<{ status: FulfillmentStatus; label: string }> = [
+  { status: 'PENDING', label: 'Order received' },
+  { status: 'PREPARING', label: 'Preparing' },
+  { status: 'READY_FOR_PICKUP', label: 'Ready for pickup' },
+  { status: 'COLLECTED', label: 'Collected' },
+  { status: 'COMPLETED', label: 'Completed' },
+];
+
 const EXCEPTION_CATEGORIES: Array<{ value: FulfillmentExceptionCategory; label: string }> = [
   { value: 'DISPATCH_DELAYED', label: 'Dispatch delayed' },
   { value: 'GOODS_MISSING', label: 'Goods missing' },
@@ -222,6 +240,24 @@ export function BuyerFulfillmentPanel({
         </div>
         <Badge tone={badge.tone}>{badge.label}</Badge>
       </div>
+
+      {f && f.status !== 'CANCELLED' && f.status !== 'EXCEPTION' && (
+        <ol className="fulfillment-timeline" aria-label="Fulfillment milestones">
+          {(f.method === 'DELIVERY' ? DELIVERY_STEPS : COLLECTION_STEPS).map((step, idx, arr) => {
+            const currentIdx = arr.findIndex((s) => s.status === f.status);
+            const isCurrent = step.status === f.status;
+            const isReached = currentIdx >= 0 && idx <= currentIdx;
+            return (
+              <li
+                key={step.status}
+                className={`fulfillment-step ${isReached ? 'reached' : ''} ${isCurrent ? 'current' : ''}`}
+              >
+                {`${idx + 1}. ${step.label}`}
+              </li>
+            );
+          })}
+        </ol>
+      )}
 
       {error && (
         <div className="checkout-alert-warning" style={{ marginTop: '8px' }} role="alert">
