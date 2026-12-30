@@ -278,7 +278,7 @@ test.describe('ReVendo Phase 6.4 Multi-Vendor Checkout & Orders E2E', () => {
       await expect(page.getByText(/Payment has not been processed\./i)).toBeVisible();
       await expect(page.getByText(new RegExp(shop1.name))).toBeVisible();
       await expect(page.getByText(new RegExp(shop2.name))).toBeVisible();
-      await expect(page.getByText('KSh 4,000.00')).toBeVisible();
+      await expect(page.getByText('KSh 4,000.00', { exact: true })).toBeVisible();
 
       // Verify inventory reserved
       const [o1AfterOrder, o2AfterOrder] = await Promise.all([
