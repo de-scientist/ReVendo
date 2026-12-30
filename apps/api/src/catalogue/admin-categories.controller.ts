@@ -25,6 +25,7 @@ import type { RequestMetadata } from '../auth/auth.service';
 import { CsrfGuard } from '../auth/csrf.guard';
 import { SessionAuthGuard } from '../auth/session-auth.guard';
 import type { AuthenticatedContext } from '../auth/session.service';
+import { RequireAdminPermissions } from '../authorization/admin-permissions.decorator';
 import { RequireCapabilities } from '../authorization/capabilities.decorator';
 import { CapabilitiesGuard } from '../authorization/capabilities.guard';
 import { CurrentAuth } from '../authorization/current-auth.decorator';
@@ -39,12 +40,14 @@ import {
 @Controller('admin/categories')
 @UseGuards(SessionAuthGuard, CapabilitiesGuard)
 @RequireCapabilities('ADMIN')
+@RequireAdminPermissions('ADMIN_CATALOGUE_READ')
 export class AdminCategoriesController {
   constructor(private readonly categoriesService: CategoriesService) {}
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
   @UseGuards(CsrfGuard, SessionAuthGuard, CapabilitiesGuard)
+  @RequireAdminPermissions('ADMIN_CATALOGUE_MODERATE')
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   createCategory(
     @CurrentAuth() auth: AuthenticatedContext,
@@ -79,6 +82,7 @@ export class AdminCategoriesController {
   @Patch(':categoryId')
   @HttpCode(HttpStatus.OK)
   @UseGuards(CsrfGuard, SessionAuthGuard, CapabilitiesGuard)
+  @RequireAdminPermissions('ADMIN_CATALOGUE_MODERATE')
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   updateCategory(
     @CurrentAuth() auth: AuthenticatedContext,
@@ -97,6 +101,7 @@ export class AdminCategoriesController {
   @Post(':categoryId/activate')
   @HttpCode(HttpStatus.OK)
   @UseGuards(CsrfGuard, SessionAuthGuard, CapabilitiesGuard)
+  @RequireAdminPermissions('ADMIN_CATALOGUE_MODERATE')
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   activateCategory(
     @CurrentAuth() auth: AuthenticatedContext,
@@ -113,6 +118,7 @@ export class AdminCategoriesController {
   @Post(':categoryId/archive')
   @HttpCode(HttpStatus.OK)
   @UseGuards(CsrfGuard, SessionAuthGuard, CapabilitiesGuard)
+  @RequireAdminPermissions('ADMIN_CATALOGUE_MODERATE')
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   archiveCategory(
     @CurrentAuth() auth: AuthenticatedContext,
@@ -129,6 +135,7 @@ export class AdminCategoriesController {
   @Post(':categoryId/reactivate')
   @HttpCode(HttpStatus.OK)
   @UseGuards(CsrfGuard, SessionAuthGuard, CapabilitiesGuard)
+  @RequireAdminPermissions('ADMIN_CATALOGUE_MODERATE')
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   reactivateCategory(
     @CurrentAuth() auth: AuthenticatedContext,
@@ -145,6 +152,7 @@ export class AdminCategoriesController {
   @Post(':categoryId/attributes')
   @HttpCode(HttpStatus.CREATED)
   @UseGuards(CsrfGuard, SessionAuthGuard, CapabilitiesGuard)
+  @RequireAdminPermissions('ADMIN_CATALOGUE_MODERATE')
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   addAttributeDefinition(
     @CurrentAuth() auth: AuthenticatedContext,

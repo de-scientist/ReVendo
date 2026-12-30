@@ -17,6 +17,7 @@ import type { RequestMetadata } from '../auth/auth.service';
 import { CsrfGuard } from '../auth/csrf.guard';
 import { SessionAuthGuard } from '../auth/session-auth.guard';
 import type { AuthenticatedContext } from '../auth/session.service';
+import { RequireAdminPermissions } from '../authorization/admin-permissions.decorator';
 import { RequireCapabilities } from '../authorization/capabilities.decorator';
 import { CapabilitiesGuard } from '../authorization/capabilities.guard';
 import { CurrentAuth } from '../authorization/current-auth.decorator';
@@ -26,6 +27,7 @@ import { ShopsService } from './shops.service';
 @Controller('admin/shops')
 @UseGuards(SessionAuthGuard, CapabilitiesGuard)
 @RequireCapabilities('ADMIN')
+@RequireAdminPermissions('ADMIN_VENDOR_READ')
 export class AdminShopsController {
   constructor(private readonly shopsService: ShopsService) {}
 
@@ -44,6 +46,7 @@ export class AdminShopsController {
   @Post(':shopId/suspend')
   @HttpCode(HttpStatus.OK)
   @UseGuards(CsrfGuard, SessionAuthGuard, CapabilitiesGuard)
+  @RequireAdminPermissions('ADMIN_VENDOR_SUSPEND')
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   suspendShop(
     @CurrentAuth() auth: AuthenticatedContext,
@@ -57,6 +60,7 @@ export class AdminShopsController {
   @Post(':shopId/reactivate')
   @HttpCode(HttpStatus.OK)
   @UseGuards(CsrfGuard, SessionAuthGuard, CapabilitiesGuard)
+  @RequireAdminPermissions('ADMIN_VENDOR_SUSPEND')
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   reactivateShop(
     @CurrentAuth() auth: AuthenticatedContext,

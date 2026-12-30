@@ -14,6 +14,7 @@ import { IsInt, IsString, Max, MaxLength, Min, MinLength } from 'class-validator
 import { CsrfGuard } from '../auth/csrf.guard';
 import { SessionAuthGuard } from '../auth/session-auth.guard';
 import type { AuthenticatedContext } from '../auth/session.service';
+import { RequireAdminPermissions } from '../authorization/admin-permissions.decorator';
 import { RequireCapabilities } from '../authorization/capabilities.decorator';
 import { CapabilitiesGuard } from '../authorization/capabilities.guard';
 import { CurrentAuth } from '../authorization/current-auth.decorator';
@@ -40,6 +41,7 @@ export class AuthorizeRestockDto {
 @Controller('admin/returns/items')
 @UseGuards(SessionAuthGuard, CapabilitiesGuard)
 @RequireCapabilities('ADMIN')
+@RequireAdminPermissions('ADMIN_RETURN_REVIEW')
 export class AdminInventoryRestockController {
   constructor(private readonly restockService: InventoryRestockService) {}
 

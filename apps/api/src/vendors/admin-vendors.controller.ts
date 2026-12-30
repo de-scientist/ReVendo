@@ -23,6 +23,7 @@ import type { RequestMetadata } from '../auth/auth.service';
 import { CsrfGuard } from '../auth/csrf.guard';
 import { SessionAuthGuard } from '../auth/session-auth.guard';
 import type { AuthenticatedContext } from '../auth/session.service';
+import { RequireAdminPermissions } from '../authorization/admin-permissions.decorator';
 import { RequireCapabilities } from '../authorization/capabilities.decorator';
 import { CapabilitiesGuard } from '../authorization/capabilities.guard';
 import { CurrentAuth } from '../authorization/current-auth.decorator';
@@ -38,6 +39,7 @@ import { VendorsService } from './vendors.service';
 @Controller('admin/vendors')
 @UseGuards(SessionAuthGuard, CapabilitiesGuard)
 @RequireCapabilities('ADMIN')
+@RequireAdminPermissions('ADMIN_VENDOR_READ')
 export class AdminVendorsController {
   constructor(private readonly vendorsService: VendorsService) {}
 
@@ -72,6 +74,7 @@ export class AdminVendorsController {
   @Post('applications/:applicationId/approve')
   @HttpCode(HttpStatus.OK)
   @UseGuards(CsrfGuard, SessionAuthGuard, CapabilitiesGuard)
+  @RequireAdminPermissions('ADMIN_VENDOR_APPROVE')
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   approveApplication(
     @CurrentAuth() auth: AuthenticatedContext,
@@ -88,6 +91,7 @@ export class AdminVendorsController {
   @Post('applications/:applicationId/reject')
   @HttpCode(HttpStatus.OK)
   @UseGuards(CsrfGuard, SessionAuthGuard, CapabilitiesGuard)
+  @RequireAdminPermissions('ADMIN_VENDOR_REVIEW')
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   rejectApplication(
     @CurrentAuth() auth: AuthenticatedContext,
@@ -106,6 +110,7 @@ export class AdminVendorsController {
   @Post(':vendorId/suspend')
   @HttpCode(HttpStatus.OK)
   @UseGuards(CsrfGuard, SessionAuthGuard, CapabilitiesGuard)
+  @RequireAdminPermissions('ADMIN_VENDOR_SUSPEND')
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   suspendVendor(
     @CurrentAuth() auth: AuthenticatedContext,
@@ -124,6 +129,7 @@ export class AdminVendorsController {
   @Post(':vendorId/reinstate')
   @HttpCode(HttpStatus.OK)
   @UseGuards(CsrfGuard, SessionAuthGuard, CapabilitiesGuard)
+  @RequireAdminPermissions('ADMIN_VENDOR_SUSPEND')
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   reinstateVendor(
     @CurrentAuth() auth: AuthenticatedContext,

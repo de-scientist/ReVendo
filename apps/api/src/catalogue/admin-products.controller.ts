@@ -23,6 +23,7 @@ import type { RequestMetadata } from '../auth/auth.service';
 import { CsrfGuard } from '../auth/csrf.guard';
 import { SessionAuthGuard } from '../auth/session-auth.guard';
 import type { AuthenticatedContext } from '../auth/session.service';
+import { RequireAdminPermissions } from '../authorization/admin-permissions.decorator';
 import { RequireCapabilities } from '../authorization/capabilities.decorator';
 import { CapabilitiesGuard } from '../authorization/capabilities.guard';
 import { CurrentAuth } from '../authorization/current-auth.decorator';
@@ -41,6 +42,7 @@ import { ProductsService } from './products.service';
 @Controller('admin/products')
 @UseGuards(SessionAuthGuard, CapabilitiesGuard)
 @RequireCapabilities('ADMIN')
+@RequireAdminPermissions('ADMIN_CATALOGUE_READ')
 export class AdminProductsController {
   constructor(
     private readonly productsService: ProductsService,
@@ -50,6 +52,7 @@ export class AdminProductsController {
   @Post()
   @HttpCode(HttpStatus.CREATED)
   @UseGuards(CsrfGuard, SessionAuthGuard, CapabilitiesGuard)
+  @RequireAdminPermissions('ADMIN_CATALOGUE_MODERATE')
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   createProduct(
     @CurrentAuth() auth: AuthenticatedContext,
@@ -76,6 +79,7 @@ export class AdminProductsController {
   @Patch(':productId')
   @HttpCode(HttpStatus.OK)
   @UseGuards(CsrfGuard, SessionAuthGuard, CapabilitiesGuard)
+  @RequireAdminPermissions('ADMIN_CATALOGUE_MODERATE')
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   updateProduct(
     @CurrentAuth() auth: AuthenticatedContext,
@@ -94,6 +98,7 @@ export class AdminProductsController {
   @Post(':productId/publish')
   @HttpCode(HttpStatus.OK)
   @UseGuards(CsrfGuard, SessionAuthGuard, CapabilitiesGuard)
+  @RequireAdminPermissions('ADMIN_CATALOGUE_MODERATE')
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   publishProduct(
     @CurrentAuth() auth: AuthenticatedContext,
@@ -106,6 +111,7 @@ export class AdminProductsController {
   @Post(':productId/archive')
   @HttpCode(HttpStatus.OK)
   @UseGuards(CsrfGuard, SessionAuthGuard, CapabilitiesGuard)
+  @RequireAdminPermissions('ADMIN_CATALOGUE_MODERATE')
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   archiveProduct(
     @CurrentAuth() auth: AuthenticatedContext,
@@ -118,6 +124,7 @@ export class AdminProductsController {
   @Post(':productId/media')
   @HttpCode(HttpStatus.CREATED)
   @UseGuards(CsrfGuard, SessionAuthGuard, CapabilitiesGuard)
+  @RequireAdminPermissions('ADMIN_CATALOGUE_MODERATE')
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   attachProductMedia(
     @CurrentAuth() auth: AuthenticatedContext,
@@ -136,6 +143,7 @@ export class AdminProductsController {
   @Patch(':productId/media/reorder')
   @HttpCode(HttpStatus.OK)
   @UseGuards(CsrfGuard, SessionAuthGuard, CapabilitiesGuard)
+  @RequireAdminPermissions('ADMIN_CATALOGUE_MODERATE')
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   reorderProductMedia(
     @CurrentAuth() auth: AuthenticatedContext,
@@ -154,6 +162,7 @@ export class AdminProductsController {
   @Post(':productId/media/:mediaId/primary')
   @HttpCode(HttpStatus.OK)
   @UseGuards(CsrfGuard, SessionAuthGuard, CapabilitiesGuard)
+  @RequireAdminPermissions('ADMIN_CATALOGUE_MODERATE')
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   setPrimaryProductMedia(
     @CurrentAuth() auth: AuthenticatedContext,
@@ -172,6 +181,7 @@ export class AdminProductsController {
   @Delete(':productId/media/:mediaId')
   @HttpCode(HttpStatus.OK)
   @UseGuards(CsrfGuard, SessionAuthGuard, CapabilitiesGuard)
+  @RequireAdminPermissions('ADMIN_CATALOGUE_MODERATE')
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   detachProductMedia(
     @CurrentAuth() auth: AuthenticatedContext,

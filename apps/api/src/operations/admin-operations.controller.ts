@@ -13,6 +13,7 @@ import {
 import type { Request } from 'express';
 import { SessionAuthGuard } from '../auth/session-auth.guard';
 import { CapabilitiesGuard } from '../authorization/capabilities.guard';
+import { RequireAdminPermissions } from '../authorization/admin-permissions.decorator';
 import { RequireCapabilities } from '../authorization/capabilities.decorator';
 import { CurrentAuth } from '../authorization/current-auth.decorator';
 import type { AuthenticatedContext } from '../auth/session.service';
@@ -21,6 +22,7 @@ import { OperationsService } from './operations.service';
 @Controller('admin/operations')
 @UseGuards(SessionAuthGuard, CapabilitiesGuard)
 @RequireCapabilities('ADMIN')
+@RequireAdminPermissions('ADMIN_OPERATIONS_READ')
 export class AdminOperationsController {
   constructor(private readonly operationsService: OperationsService) {}
 
@@ -36,6 +38,7 @@ export class AdminOperationsController {
 
   @Post('outbox/:id/requeue')
   @HttpCode(HttpStatus.OK)
+  @RequireAdminPermissions('ADMIN_OPERATIONS_MANAGE')
   requeueOutbox(
     @CurrentAuth() auth: AuthenticatedContext,
     @Param('id') id: string,
@@ -54,6 +57,7 @@ export class AdminOperationsController {
 
   @Post('jobs/:id/retry')
   @HttpCode(HttpStatus.OK)
+  @RequireAdminPermissions('ADMIN_OPERATIONS_MANAGE')
   retryJob(
     @CurrentAuth() auth: AuthenticatedContext,
     @Param('id') id: string,
@@ -72,6 +76,7 @@ export class AdminOperationsController {
 
   @Post('alerts/:id/acknowledge')
   @HttpCode(HttpStatus.OK)
+  @RequireAdminPermissions('ADMIN_OPERATIONS_MANAGE')
   acknowledgeAlert(
     @CurrentAuth() auth: AuthenticatedContext,
     @Param('id') id: string,
@@ -85,6 +90,7 @@ export class AdminOperationsController {
 
   @Post('reconciliations/trigger')
   @HttpCode(HttpStatus.OK)
+  @RequireAdminPermissions('ADMIN_OPERATIONS_MANAGE')
   triggerReconciliation(
     @CurrentAuth() auth: AuthenticatedContext,
     @Body() body: { runType?: string },

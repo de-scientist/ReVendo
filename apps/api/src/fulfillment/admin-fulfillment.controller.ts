@@ -14,6 +14,7 @@ import type { AdminFulfillmentDetail, AdminFulfillmentListResponse } from '@reve
 import { CsrfGuard } from '../auth/csrf.guard';
 import { SessionAuthGuard } from '../auth/session-auth.guard';
 import type { AuthenticatedContext } from '../auth/session.service';
+import { RequireAdminPermissions } from '../authorization/admin-permissions.decorator';
 import { RequireCapabilities } from '../authorization/capabilities.decorator';
 import { CapabilitiesGuard } from '../authorization/capabilities.guard';
 import { CurrentAuth } from '../authorization/current-auth.decorator';
@@ -26,6 +27,7 @@ import { FulfillmentService } from './fulfillment.service';
 @Controller('admin/fulfillments')
 @UseGuards(SessionAuthGuard, CapabilitiesGuard)
 @RequireCapabilities('ADMIN')
+@RequireAdminPermissions('ADMIN_FULFILLMENT_READ')
 export class AdminFulfillmentController {
   constructor(private readonly fulfillmentService: FulfillmentService) {}
 
@@ -48,6 +50,7 @@ export class AdminFulfillmentController {
   @Post('exceptions/:exceptionId/resolve')
   @HttpCode(HttpStatus.OK)
   @UseGuards(CsrfGuard, SessionAuthGuard, CapabilitiesGuard)
+  @RequireAdminPermissions('ADMIN_FULFILLMENT_MANAGE')
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   resolveException(
     @CurrentAuth() auth: AuthenticatedContext,

@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import { PayoutProvider } from '@prisma/client';
 import { SessionAuthGuard, type AuthenticatedRequest } from '../auth/session-auth.guard';
+import { RequireAdminPermissions } from '../authorization/admin-permissions.decorator';
 import { RequireCapabilities } from '../authorization/capabilities.decorator';
 import { CapabilitiesGuard } from '../authorization/capabilities.guard';
 import { CurrentAuth } from '../authorization/current-auth.decorator';
@@ -44,6 +45,7 @@ import { VendorPayableService } from './vendor-payable.service';
 @Controller('admin/finance')
 @UseGuards(SessionAuthGuard, CapabilitiesGuard)
 @RequireCapabilities('ADMIN')
+@RequireAdminPermissions('ADMIN_FINANCE_READ')
 export class AdminFinanceController {
   constructor(
     private readonly prisma: PrismaService,
@@ -62,6 +64,7 @@ export class AdminFinanceController {
   }
 
   @Post('accounts')
+  @RequireAdminPermissions('ADMIN_FINANCE_PREPARE')
   createAccount(
     @CurrentAuth() auth: NonNullable<AuthenticatedRequest['auth']>,
     @Body() dto: CreateFinancialAccountDto,
@@ -84,6 +87,7 @@ export class AdminFinanceController {
 
   @Delete('accounts/:accountId')
   @HttpCode(HttpStatus.NO_CONTENT)
+  @RequireAdminPermissions('ADMIN_FINANCE_APPROVE')
   deleteAccount(
     @CurrentAuth() auth: NonNullable<AuthenticatedRequest['auth']>,
     @Param('accountId') accountId: string,
@@ -112,6 +116,7 @@ export class AdminFinanceController {
 
   @Post('journals/:journalId/reverse')
   @HttpCode(HttpStatus.OK)
+  @RequireAdminPermissions('ADMIN_FINANCE_APPROVE')
   reverseJournal(
     @CurrentAuth() auth: NonNullable<AuthenticatedRequest['auth']>,
     @Param('journalId') journalId: string,
@@ -146,12 +151,14 @@ export class AdminFinanceController {
 
   @Post('reconciliations/scan')
   @HttpCode(HttpStatus.OK)
+  @RequireAdminPermissions('ADMIN_FINANCE_RECONCILE')
   scanReconciliations(@CurrentAuth() auth: NonNullable<AuthenticatedRequest['auth']>) {
     return this.reconciliationService.detectLedgerDiscrepancies(auth.user.id);
   }
 
   @Post('reconciliations/:reconciliationId/resolve')
   @HttpCode(HttpStatus.OK)
+  @RequireAdminPermissions('ADMIN_FINANCE_RECONCILE')
   resolveReconciliation(
     @CurrentAuth() auth: NonNullable<AuthenticatedRequest['auth']>,
     @Param('reconciliationId') reconciliationId: string,
@@ -177,6 +184,7 @@ export class AdminFinanceController {
   }
 
   @Post('holds')
+  @RequireAdminPermissions('ADMIN_FINANCE_PREPARE')
   createHold(
     @CurrentAuth() auth: NonNullable<AuthenticatedRequest['auth']>,
     @Body() dto: CreateHoldDto,
@@ -186,6 +194,7 @@ export class AdminFinanceController {
 
   @Post('holds/:holdId/release')
   @HttpCode(HttpStatus.OK)
+  @RequireAdminPermissions('ADMIN_FINANCE_APPROVE')
   releaseHold(
     @CurrentAuth() auth: NonNullable<AuthenticatedRequest['auth']>,
     @Param('holdId') holdId: string,
@@ -206,6 +215,7 @@ export class AdminFinanceController {
   }
 
   @Post('settlements/calculate')
+  @RequireAdminPermissions('ADMIN_FINANCE_PREPARE')
   calculateSettlement(
     @CurrentAuth() auth: NonNullable<AuthenticatedRequest['auth']>,
     @Body() dto: CalculateSettlementDto,
@@ -220,6 +230,7 @@ export class AdminFinanceController {
 
   @Post('settlements/:settlementId/approve')
   @HttpCode(HttpStatus.OK)
+  @RequireAdminPermissions('ADMIN_FINANCE_APPROVE')
   approveSettlement(
     @CurrentAuth() auth: NonNullable<AuthenticatedRequest['auth']>,
     @Param('settlementId') settlementId: string,
@@ -234,6 +245,7 @@ export class AdminFinanceController {
 
   @Post('settlements/:settlementId/reject')
   @HttpCode(HttpStatus.OK)
+  @RequireAdminPermissions('ADMIN_FINANCE_APPROVE')
   rejectSettlement(
     @CurrentAuth() auth: NonNullable<AuthenticatedRequest['auth']>,
     @Param('settlementId') settlementId: string,
@@ -248,6 +260,7 @@ export class AdminFinanceController {
 
   @Post('settlements/:settlementId/hold')
   @HttpCode(HttpStatus.OK)
+  @RequireAdminPermissions('ADMIN_FINANCE_APPROVE')
   holdSettlement(
     @CurrentAuth() auth: NonNullable<AuthenticatedRequest['auth']>,
     @Param('settlementId') settlementId: string,
@@ -258,6 +271,7 @@ export class AdminFinanceController {
 
   @Post('settlements/:settlementId/simulate-payout')
   @HttpCode(HttpStatus.OK)
+  @RequireAdminPermissions('ADMIN_FINANCE_APPROVE')
   simulatePayout(
     @CurrentAuth() auth: NonNullable<AuthenticatedRequest['auth']>,
     @Param('settlementId') settlementId: string,

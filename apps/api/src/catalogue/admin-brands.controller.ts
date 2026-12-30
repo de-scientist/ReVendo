@@ -18,6 +18,7 @@ import type { RequestMetadata } from '../auth/auth.service';
 import { CsrfGuard } from '../auth/csrf.guard';
 import { SessionAuthGuard } from '../auth/session-auth.guard';
 import type { AuthenticatedContext } from '../auth/session.service';
+import { RequireAdminPermissions } from '../authorization/admin-permissions.decorator';
 import { RequireCapabilities } from '../authorization/capabilities.decorator';
 import { CapabilitiesGuard } from '../authorization/capabilities.guard';
 import { CurrentAuth } from '../authorization/current-auth.decorator';
@@ -31,12 +32,14 @@ import {
 @Controller('admin/brands')
 @UseGuards(SessionAuthGuard, CapabilitiesGuard)
 @RequireCapabilities('ADMIN')
+@RequireAdminPermissions('ADMIN_CATALOGUE_READ')
 export class AdminBrandsController {
   constructor(private readonly brandsService: BrandsService) {}
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
   @UseGuards(CsrfGuard, SessionAuthGuard, CapabilitiesGuard)
+  @RequireAdminPermissions('ADMIN_CATALOGUE_MODERATE')
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   createBrand(
     @CurrentAuth() auth: AuthenticatedContext,
@@ -61,6 +64,7 @@ export class AdminBrandsController {
   @Patch(':brandId')
   @HttpCode(HttpStatus.OK)
   @UseGuards(CsrfGuard, SessionAuthGuard, CapabilitiesGuard)
+  @RequireAdminPermissions('ADMIN_CATALOGUE_MODERATE')
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   updateBrand(
     @CurrentAuth() auth: AuthenticatedContext,
