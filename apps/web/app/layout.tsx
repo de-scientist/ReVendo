@@ -7,11 +7,11 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: {
-    default: 'ReVendo — Kenya-First Multi-Vendor Marketplace',
+    default: 'ReVendo — Kenya-First Multi-Vendor IT Marketplace',
     template: '%s | ReVendo',
   },
   description:
-    'Discover verified electronics, computers, and accessories from trusted vendors across Kenya. Compare offers, conditions, warranties, and prices in KES.',
+    'Discover computer and IT equipment from approved vendors across Kenya. Compare offers, conditions, warranties, and prices in KES.',
 };
 
 export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
@@ -20,9 +20,14 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   return (
     <html lang="en">
       <body>
+        <a href="#main-content" className="skip-link">
+          Skip to main content
+        </a>
         <div className="app-frame">
           <SiteHeader user={user} />
-          <div className="app-main">{children}</div>
+          <div id="main-content" className="app-main" tabIndex={-1}>
+            {children}
+          </div>
           <SiteFooter />
         </div>
       </body>
