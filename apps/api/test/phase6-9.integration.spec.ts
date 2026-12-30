@@ -181,6 +181,7 @@ describe('Phase 6.9 Background Processing, Outbox, Notifications & Reliability (
 
   it('claims disjoint batches concurrently using FOR UPDATE SKIP LOCKED and recovers expired leases', async () => {
     const aggId = `${prefix}_concurrent`;
+    const earliest = new Date('2020-01-01T00:00:00.000Z');
     const ev1 = await prisma.$transaction((tx) =>
       outboxService.recordEvent(tx, {
         eventType: 'test.concurrent.1',
@@ -189,6 +190,7 @@ describe('Phase 6.9 Background Processing, Outbox, Notifications & Reliability (
         queueName: 'notifications',
         payload: { n: 1 },
         dedupeKey: `${prefix}_conc_1`,
+        availableAt: earliest,
       }),
     );
     const ev2 = await prisma.$transaction((tx) =>
@@ -199,6 +201,7 @@ describe('Phase 6.9 Background Processing, Outbox, Notifications & Reliability (
         queueName: 'notifications',
         payload: { n: 2 },
         dedupeKey: `${prefix}_conc_2`,
+        availableAt: earliest,
       }),
     );
 
