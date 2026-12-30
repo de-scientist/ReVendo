@@ -146,10 +146,14 @@ export class OutboxService {
     });
   }
 
-  async markPublished(eventId: string): Promise<void> {
+  async markPublished(eventId: string, claimedBy?: string): Promise<boolean> {
     const now = new Date();
-    await this.prisma.outboxEvent.update({
-      where: { id: eventId },
+    const res = await this.prisma.outboxEvent.updateMany({
+      where: {
+        id: eventId,
+        status: OutboxEventStatus.PROCESSING,
+        ...(claimedBy ? { claimedBy } : {}),
+      },
       data: {
         status: OutboxEventStatus.PUBLISHED,
         publishedAt: now,
@@ -157,26 +161,35 @@ export class OutboxService {
         lastError: null,
       },
     });
+    return res.count > 0;
   }
 
   async markFailedOrDeadLetter(
     event: Pick<ClaimedOutboxEvent, 'id' | 'eventType' | 'aggregateType' | 'aggregateId' | 'attemptCount' | 'maxAttempts' | 'correlationId'>,
     rawError: unknown,
-  ): Promise<'FAILED' | 'DEAD_LETTER'> {
+    claimedBy?: string,
+  ): Promise<'FAILED' | 'DEAD_LETTER' | 'STALE'> {
     const safeError = sanitizeRedisError(rawError).slice(0, 1000);
     const exhausted = event.attemptCount >= event.maxAttempts;
     const now = new Date();
 
     if (exhausted) {
-      await this.prisma.$transaction(async (tx) => {
-        await tx.outboxEvent.update({
-          where: { id: event.id },
+      const updated = await this.prisma.$transaction(async (tx) => {
+        const res = await tx.outboxEvent.updateMany({
+          where: {
+            id: event.id,
+            status: OutboxEventStatus.PROCESSING,
+            ...(claimedBy ? { claimedBy } : {}),
+          },
           data: {
             status: OutboxEventStatus.DEAD_LETTER,
             leaseExpiresAt: null,
             lastError: safeError,
           },
         });
+        if (res.count === 0) {
+          return false;
+        }
 
         await tx.operationalAlert.upsert({
           where: { alertKey: `outbox-dlq:${event.id}` },
@@ -201,7 +214,12 @@ export class OutboxService {
             summary: `OutboxEvent ${event.id} (${event.aggregateType}:${event.aggregateId}) exhausted ${event.maxAttempts} attempts. Last error: ${safeError}`,
           },
         });
+        return true;
       });
+
+      if (!updated) {
+        return 'STALE';
+      }
 
       logStructured(this.logger, 'error', {
         event: 'outbox.dead_letter',
@@ -221,8 +239,12 @@ export class OutboxService {
     const backoffMs = Math.min(2 ** Math.max(0, event.attemptCount - 1) * 2000, 300_000);
     const availableAt = new Date(now.getTime() + backoffMs);
 
-    await this.prisma.outboxEvent.update({
-      where: { id: event.id },
+    const res = await this.prisma.outboxEvent.updateMany({
+      where: {
+        id: event.id,
+        status: OutboxEventStatus.PROCESSING,
+        ...(claimedBy ? { claimedBy } : {}),
+      },
       data: {
         status: OutboxEventStatus.FAILED,
         availableAt,
@@ -231,7 +253,7 @@ export class OutboxService {
       },
     });
 
-    return 'FAILED';
+    return res.count > 0 ? 'FAILED' : 'STALE';
   }
 
   async requeueEvent(

@@ -24,7 +24,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
 
   constructor(@Inject(APP_ENV) private readonly env: AppEnv) {}
 
-  getConnectionOptions(): RedisOptions | null {
+  getConnectionOptions(options?: { allowInfiniteRetry?: boolean }): RedisOptions | null {
     const cfg = resolveRedisConfig(this.env);
     if (!cfg.configured) {
       return null;
@@ -32,11 +32,12 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
 
     const base: RedisOptions = {
       lazyConnect: true,
-      maxRetriesPerRequest: null, // Required by BullMQ
+      maxRetriesPerRequest: options?.allowInfiniteRetry ? null : 1, // null is required by BullMQ
+      enableOfflineQueue: options?.allowInfiniteRetry ? true : false,
       enableReadyCheck: true,
       connectTimeout: cfg.connectTimeoutMs,
       retryStrategy: (times) => {
-        if (times > cfg.maxRetries) {
+        if (!options?.allowInfiniteRetry && times > cfg.maxRetries) {
           return null;
         }
         return Math.min(times * 250, 2000);
@@ -138,10 +139,16 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
       return { status: 'unconfigured' };
     }
 
-    if (!this.client) {
+    if (!this.client || this.client.status === 'end' || this.client.status === 'close') {
+      if (this.client) {
+        this.client.disconnect();
+      }
       this.client = new Redis(opts);
       this.client.on('error', () => {
         this.lastKnownStatus = 'error';
+      });
+      this.client.on('ready', () => {
+        this.lastKnownStatus = 'ok';
       });
     }
 
@@ -150,7 +157,27 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
       if (this.client.status === 'wait') {
         await this.client.connect();
       }
-      await this.client.ping();
+      if (this.client.status !== 'ready') {
+        this.lastKnownStatus = 'error';
+        return {
+          status: 'error',
+          latencyMs: Date.now() - start,
+          error: `Redis client status is ${this.client.status}`,
+        };
+      }
+      const timeoutMs = opts.connectTimeout ?? 5000;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          this.client.ping(),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new Error('Redis ping timeout')), timeoutMs);
+            timer.unref?.();
+          }),
+        ]);
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
       this.lastKnownStatus = 'ok';
       return { status: 'ok', latencyMs: Date.now() - start };
     } catch (err) {

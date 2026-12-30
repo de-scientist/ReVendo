@@ -68,9 +68,10 @@ export class OutboxDispatcherService implements OnModuleInit, OnModuleDestroy {
           const outcome = await this.outboxService.markFailedOrDeadLetter(
             event,
             new Error(`Unknown queueName: ${event.queueName}`),
+            this.dispatcherId,
           );
           if (outcome === 'DEAD_LETTER') deadLettered++;
-          else failed++;
+          else if (outcome === 'FAILED') failed++;
           continue;
         }
 
@@ -92,28 +93,38 @@ export class OutboxDispatcherService implements OnModuleInit, OnModuleDestroy {
         );
 
         if (result.enqueued) {
-          await this.outboxService.markPublished(event.id);
-          published++;
-          logStructured(this.logger, 'info', {
-            event: 'outbox.event.published',
-            module: 'OutboxDispatcherService',
-            outboxEventId: event.id,
-            jobId: result.jobId,
-            queueName: event.queueName,
-            eventType: event.eventType,
-            aggregateType: event.aggregateType,
-            aggregateId: event.aggregateId,
-            correlationId: event.correlationId,
-            outcome: 'published',
-            durationMs: Date.now() - startedAt,
-          });
+          const marked = await this.outboxService.markPublished(event.id, this.dispatcherId);
+          if (marked) {
+            published++;
+            logStructured(this.logger, 'info', {
+              event: 'outbox.event.published',
+              module: 'OutboxDispatcherService',
+              outboxEventId: event.id,
+              jobId: result.jobId,
+              queueName: event.queueName,
+              eventType: event.eventType,
+              aggregateType: event.aggregateType,
+              aggregateId: event.aggregateId,
+              correlationId: event.correlationId,
+              outcome: 'published',
+              durationMs: Date.now() - startedAt,
+            });
+          } else {
+            logStructured(this.logger, 'warn', {
+              event: 'outbox.event.stale_claim_ignored',
+              module: 'OutboxDispatcherService',
+              outboxEventId: event.id,
+              dispatcherId: this.dispatcherId,
+            });
+          }
         } else {
           const outcome = await this.outboxService.markFailedOrDeadLetter(
             event,
             result.reason ?? 'Queue enqueue failed',
+            this.dispatcherId,
           );
           if (outcome === 'DEAD_LETTER') deadLettered++;
-          else failed++;
+          else if (outcome === 'FAILED') failed++;
           logStructured(this.logger, 'warn', {
             event: 'outbox.event.dispatch_failed',
             module: 'OutboxDispatcherService',

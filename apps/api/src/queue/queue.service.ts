@@ -31,7 +31,7 @@ export class QueueService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   async onModuleInit(): Promise<void> {
-    const connOpts = this.redisService.getConnectionOptions();
+    const connOpts = this.redisService.getConnectionOptions({ allowInfiniteRetry: true });
     if (!connOpts) {
       this.initialized = false;
       return;
@@ -144,7 +144,7 @@ export class QueueService implements OnModuleInit, OnModuleDestroy {
     if (!resolveWorkersEnabled(this.env)) {
       return null;
     }
-    const connOpts = this.redisService.getConnectionOptions();
+    const connOpts = this.redisService.getConnectionOptions({ allowInfiniteRetry: true });
     if (!connOpts) {
       return null;
     }

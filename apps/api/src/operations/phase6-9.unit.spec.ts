@@ -101,14 +101,14 @@ describe('Phase 6.9 Unit Suite', () => {
   describe('Outbox dispatch, retry, and dead-letter', () => {
     it('marks event PUBLISHED on queue success and DEAD_LETTER when attempts exhausted', async () => {
       const env = loadEnv(baseValidEnv);
-      const outboxEventUpdate = jest.fn().mockResolvedValue({});
+      const outboxEventUpdateMany = jest.fn().mockResolvedValue({ count: 1 });
       const alertUpsert = jest.fn().mockResolvedValue({});
       const prisma = {
-        outboxEvent: { update: outboxEventUpdate },
+        outboxEvent: { updateMany: outboxEventUpdateMany },
         operationalAlert: { upsert: alertUpsert },
         $transaction: jest.fn(async (fn: (tx: unknown) => Promise<unknown>) =>
           fn({
-            outboxEvent: { update: outboxEventUpdate },
+            outboxEvent: { updateMany: outboxEventUpdateMany },
             operationalAlert: { upsert: alertUpsert },
           }),
         ),
@@ -142,9 +142,9 @@ describe('Phase 6.9 Unit Suite', () => {
 
       expect(claimSpy).toHaveBeenCalledTimes(1);
       expect(summary).toEqual({ claimed: 1, published: 0, failed: 0, deadLettered: 1 });
-      expect(outboxEventUpdate).toHaveBeenCalledWith(
+      expect(outboxEventUpdateMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { id: 'ob_1' },
+          where: expect.objectContaining({ id: 'ob_1' }),
           data: expect.objectContaining({ status: OutboxEventStatus.DEAD_LETTER }),
         }),
       );

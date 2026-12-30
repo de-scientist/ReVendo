@@ -11,6 +11,7 @@ import {
   type AdminOperationalAlertListResponse,
   type OperationalHealthResponse,
   PaginationInputSchema,
+  type QueueName,
 } from '@revendo/contracts';
 import { PrismaService } from '../database/prisma.service';
 import { JobExecutionService } from '../jobs/job-execution.service';
@@ -145,12 +146,41 @@ export class OperationsService {
     requestMeta?: { ip?: string; userAgent?: string },
   ) {
     const updated = await this.jobExecutionService.markForRetry(jobId, adminUserId, requestMeta);
-    if (updated.outboxEventId) {
-      const outbox = await this.prisma.outboxEvent.findUnique({
-        where: { id: updated.outboxEventId },
-      });
-      if (outbox && (outbox.status === 'FAILED' || outbox.status === 'DEAD_LETTER')) {
-        await this.outboxService.requeueEvent(outbox.id, adminUserId, requestMeta);
+    const outbox = updated.outboxEventId
+      ? await this.prisma.outboxEvent.findUnique({
+          where: { id: updated.outboxEventId },
+        })
+      : null;
+
+    if (outbox && (outbox.status === 'FAILED' || outbox.status === 'DEAD_LETTER')) {
+      await this.outboxService.requeueEvent(outbox.id, adminUserId, requestMeta);
+      return updated;
+    }
+
+    const queue = this.queueService.getQueue(updated.queueName as QueueName);
+    if (queue) {
+      const bullJob = await queue.getJob(updated.jobKey).catch(() => null);
+      if (bullJob && (await bullJob.isFailed())) {
+        await bullJob.retry('failed');
+        return updated;
+      }
+      if (outbox) {
+        await this.queueService.enqueue(
+          updated.queueName as QueueName,
+          outbox.eventType,
+          {
+            outboxEventId: outbox.id,
+            eventType: outbox.eventType,
+            aggregateType: outbox.aggregateType,
+            aggregateId: outbox.aggregateId,
+            correlationId: outbox.correlationId,
+            payload: outbox.payload,
+          },
+          {
+            jobId: updated.jobKey,
+            correlationId: outbox.correlationId,
+          },
+        );
       }
     }
     return updated;
