@@ -107,14 +107,52 @@ export function VendorFulfillmentPanel({
         background: 'var(--surface-subtle, #f8fafc)',
       }}
     >
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
         <strong style={{ fontSize: '0.9rem' }}>
           Fulfillment {f ? `· ${f.fulfillmentNumber} (${f.method})` : '· Not started'}
         </strong>
-        <Badge tone={f?.status === 'EXCEPTION' ? 'danger' : f?.status === 'COMPLETED' ? 'success' : 'info'}>
-          {f ? f.status : 'AWAITING_PREPARATION'}
-        </Badge>
+        <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+          {f && (
+            <Badge tone={f.inventoryConsumed ? 'success' : 'neutral'}>
+              {f.inventoryConsumed ? 'Inventory Consumed' : 'Inventory Committed'}
+            </Badge>
+          )}
+          <Badge tone={f?.status === 'EXCEPTION' ? 'danger' : f?.status === 'COMPLETED' ? 'success' : 'info'}>
+            {f ? f.status : 'AWAITING_PREPARATION'}
+          </Badge>
+        </div>
       </div>
+
+      {f?.method === 'DELIVERY' && f.deliveryAddressSnapshot && (
+        <div style={{ marginTop: '8px', fontSize: '0.82rem', color: 'var(--muted)' }}>
+          <strong>Delivery Destination:</strong> {f.deliveryAddressSnapshot.recipientName} (
+          {f.deliveryAddressSnapshot.recipientPhone}) · {f.deliveryAddressSnapshot.addressLine},{' '}
+          {f.deliveryAddressSnapshot.town}, {f.deliveryAddressSnapshot.county}
+          {f.deliveryAddressSnapshot.deliveryNotes
+            ? ` · Note: ${f.deliveryAddressSnapshot.deliveryNotes}`
+            : ''}
+        </div>
+      )}
+
+      {f?.method === 'PICKUP' && f.pickupLocationSnapshot && (
+        <div style={{ marginTop: '8px', fontSize: '0.82rem', color: 'var(--muted)' }}>
+          <strong>Collection Shop:</strong> {f.pickupLocationSnapshot.shopName} ·{' '}
+          {[f.pickupLocationSnapshot.town, f.pickupLocationSnapshot.county]
+            .filter(Boolean)
+            .join(', ')}
+          {f.pickupLocationSnapshot.pickupInstructions
+            ? ` · ${f.pickupLocationSnapshot.pickupInstructions}`
+            : ''}
+        </div>
+      )}
+
+      {f && (f.carrierName || f.trackingReference) && (
+        <div style={{ marginTop: '4px', fontSize: '0.82rem', color: 'var(--muted)' }}>
+          {f.carrierName ? `Carrier: ${f.carrierName}` : ''}
+          {f.carrierName && f.trackingReference ? ' · ' : ''}
+          {f.trackingReference ? `Tracking: ${f.trackingReference}` : ''}
+        </div>
+      )}
 
       {error && (
         <div className="checkout-alert-warning" style={{ marginTop: '8px' }} role="alert">

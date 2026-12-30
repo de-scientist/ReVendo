@@ -1,5 +1,9 @@
 import type { Metadata } from 'next';
-import type { VendorPortalOrderListResponse } from '@revendo/contracts';
+import {
+  VendorOrderStatusSchema,
+  type VendorOrderStatus,
+  type VendorPortalOrderListResponse,
+} from '@revendo/contracts';
 import { redirect } from 'next/navigation';
 import { VendorOrdersView } from '../../../src/components/VendorOrdersView';
 import { ApiClientError } from '../../../src/lib/api-client';
@@ -8,22 +12,33 @@ import { requireAuthenticatedUser, serverApiGet } from '../../../src/lib/server-
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Vendor Orders',
-  description: 'Read-only view of vendor orders scoped to your approved seller profile.',
+  title: 'Vendor Orders & Fulfillment',
+  description: 'Manage vendor orders, historical item snapshots, and fulfillment handover.',
 };
 
-export default async function VendorOrdersPage() {
+export default async function VendorOrdersPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ status?: string }>;
+}) {
   const user = await requireAuthenticatedUser('/vendor/orders');
   if (!user.capabilities.includes('VENDOR')) {
     redirect('/vendor');
   }
 
+  const sp = await searchParams;
+  const parsedStatus = sp.status ? VendorOrderStatusSchema.safeParse(sp.status) : null;
+  const initialStatus: VendorOrderStatus | undefined = parsedStatus?.success
+    ? parsedStatus.data
+    : undefined;
+
   let initialOrders: VendorPortalOrderListResponse | null = null;
   let initialError: string | null = null;
 
   try {
+    const qs = initialStatus ? `&status=${encodeURIComponent(initialStatus)}` : '';
     initialOrders = await serverApiGet<VendorPortalOrderListResponse>(
-      '/vendors/me/orders?page=1&pageSize=20',
+      `/vendors/me/orders?page=1&pageSize=20${qs}`,
     );
   } catch (err) {
     initialError =
@@ -34,15 +49,21 @@ export default async function VendorOrdersPage() {
 
   return (
     <div>
-      <div className="page-header" style={{ marginBottom: '20px' }}>
-        <h1 style={{ margin: '0 0 6px' }}>Vendor Orders (Read-Only)</h1>
-        <p style={{ margin: 0, color: 'var(--muted)' }}>
-          Orders referencing your shop&apos;s offers. Fulfilment and payout actions are not active
-          in this phase.
-        </p>
+      <div className="page-title-row">
+        <div>
+          <h1>Vendor Orders &amp; Fulfillment</h1>
+          <p>
+            Review orders referencing your shop&apos;s offers, inspect historical price and
+            commission snapshots, and execute authorized delivery or shop collection workflows.
+          </p>
+        </div>
       </div>
 
-      <VendorOrdersView initialOrders={initialOrders} initialError={initialError} />
+      <VendorOrdersView
+        initialOrders={initialOrders}
+        initialError={initialError}
+        initialStatus={initialStatus}
+      />
     </div>
   );
 }
