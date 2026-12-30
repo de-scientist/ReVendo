@@ -1,6 +1,12 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, SellerStatus, UserRole, UserStatus } from '@prisma/client';
-import { AccountCapability, PublicUser, normalizeEmail } from '@revendo/contracts';
+import {
+  ADMIN_PERMISSIONS,
+  AccountCapability,
+  AdminPermission,
+  PublicUser,
+  normalizeEmail,
+} from '@revendo/contracts';
 import { PrismaService } from '../database/prisma.service';
 
 /**
@@ -13,6 +19,7 @@ export const SAFE_USER_SELECT = {
   phone: true,
   displayName: true,
   role: true,
+  adminPermissionScope: true,
   status: true,
   emailVerifiedAt: true,
   phoneVerifiedAt: true,
@@ -21,6 +28,11 @@ export const SAFE_USER_SELECT = {
   sellerProfile: {
     select: {
       status: true,
+    },
+  },
+  adminPermissionGrants: {
+    select: {
+      permission: true,
     },
   },
 } satisfies Prisma.UserSelect;
@@ -75,6 +87,14 @@ export class IdentityService {
   }
 
   toPublicUser(record: SafeUserRecord): PublicUser {
+    const validPermissionSet = new Set<string>(ADMIN_PERMISSIONS);
+    const adminPermissions =
+      record.status === UserStatus.ACTIVE && record.role === UserRole.ADMIN
+        ? record.adminPermissionGrants
+            .map((g) => g.permission)
+            .filter((p): p is AdminPermission => validPermissionSet.has(p))
+        : [];
+
     return {
       id: record.id,
       email: record.email,
@@ -83,6 +103,8 @@ export class IdentityService {
       role: record.role,
       status: record.status,
       capabilities: this.resolveCapabilities(record),
+      adminPermissionScope: record.adminPermissionScope,
+      adminPermissions,
       emailVerifiedAt: record.emailVerifiedAt ? record.emailVerifiedAt.toISOString() : null,
       phoneVerifiedAt: record.phoneVerifiedAt ? record.phoneVerifiedAt.toISOString() : null,
       createdAt: record.createdAt.toISOString(),

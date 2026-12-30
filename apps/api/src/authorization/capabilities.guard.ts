@@ -7,9 +7,10 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import type { AccountCapability } from '@revendo/contracts';
+import type { AccountCapability, AdminPermission } from '@revendo/contracts';
 import type { AuthenticatedRequest } from '../auth/session-auth.guard';
 import { redactSensitive } from '../common/logging/redact.util';
+import { REQUIRED_ADMIN_PERMISSIONS_KEY } from './admin-permissions.decorator';
 import { REQUIRED_CAPABILITIES_KEY } from './capabilities.decorator';
 
 /**
@@ -72,6 +73,33 @@ export class CapabilitiesGuard implements CanActivate {
         ),
       );
       throw new ForbiddenException('Insufficient permissions');
+    }
+
+    const requiredAdminPermissions = this.reflector.getAllAndOverride<
+      AdminPermission[] | undefined
+    >(REQUIRED_ADMIN_PERMISSIONS_KEY, [context.getHandler(), context.getClass()]);
+
+    if (
+      requiredAdminPermissions &&
+      requiredAdminPermissions.length > 0 &&
+      auth.user.adminPermissionScope === 'SCOPED'
+    ) {
+      const granted = auth.user.adminPermissions ?? [];
+      const hasAllPerms = requiredAdminPermissions.every((perm) => granted.includes(perm));
+      if (!hasAllPerms) {
+        this.logger.warn(
+          JSON.stringify(
+            redactSensitive({
+              event: 'ADMIN_PERMISSION_DENIED',
+              userId: auth.user.id,
+              requiredAdminPermissions,
+              method: req.method,
+              path: req.path,
+            }),
+          ),
+        );
+        throw new ForbiddenException('Insufficient administrative permissions');
+      }
     }
 
     return true;

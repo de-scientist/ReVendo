@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AdminPermissionSchema, AdminPermissionScopeSchema } from './admin';
 import { PublicMediaItemSchema } from './media';
 import {
   CurrencySchema,
@@ -167,6 +168,8 @@ export const PublicUserSchema = z.object({
   role: UserRoleSchema,
   status: UserStatusSchema,
   capabilities: z.array(AccountCapabilitySchema),
+  adminPermissionScope: AdminPermissionScopeSchema.optional(),
+  adminPermissions: z.array(AdminPermissionSchema).optional(),
   emailVerifiedAt: z.string().datetime({ offset: true }).nullable(),
   phoneVerifiedAt: z.string().datetime({ offset: true }).nullable(),
   createdAt: z.string().datetime({ offset: true }),
@@ -747,6 +750,8 @@ export const AdminListAuditLogsQuerySchema = PaginationInputSchema.extend({
   entityType: z.string().trim().min(1).max(100).optional(),
   action: z.string().trim().min(1).max(100).optional(),
   actorId: z.string().trim().min(1).max(30).optional(),
+  fromDate: z.string().datetime({ offset: true }).optional(),
+  toDate: z.string().datetime({ offset: true }).optional(),
 }).strict();
 export type AdminListAuditLogsQuery = z.infer<typeof AdminListAuditLogsQuerySchema>;
 
@@ -779,3 +784,4 @@ export * from './refunds';
 export * from './disputes';
 export * from './finance';
 export * from './operations';
+export * from './admin';

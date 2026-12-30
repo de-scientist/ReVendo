@@ -31,6 +31,11 @@ enum UserRole {
   ADMIN
 }
 
+enum AdminPermissionScope {
+  UNSCOPED_LEGACY
+  SCOPED
+}
+
 enum UserStatus {
   PENDING_VERIFICATION
   ACTIVE
@@ -335,8 +340,9 @@ model User {
   phone           String?    @unique @db.VarChar(20)
   passwordHash    String     @db.VarChar(255)
   displayName     String     @db.VarChar(100)
-  role            UserRole   @default(USER)
-  status          UserStatus @default(PENDING_VERIFICATION)
+  role                 UserRole             @default(USER)
+  adminPermissionScope AdminPermissionScope @default(UNSCOPED_LEGACY)
+  status               UserStatus           @default(PENDING_VERIFICATION)
   emailVerifiedAt DateTime?
   phoneVerifiedAt DateTime?
   suspendedAt     DateTime?
@@ -398,9 +404,27 @@ model User {
   createdPayoutInstructions     PayoutInstruction[]    @relation("PayoutInstructionCreator")
   financialAuditLogs            FinancialAuditLog[]    @relation("FinancialAuditActor")
   notifications                 Notification[]         @relation("UserNotifications")
+  adminPermissionGrants         AdminPermissionGrant[] @relation("UserAdminPermissions")
+  grantedAdminPermissions       AdminPermissionGrant[] @relation("AdminPermissionGranter")
 
   @@index([role, createdAt])
   @@index([status, createdAt])
+}
+
+model AdminPermissionGrant {
+  id          String   @id @default(cuid()) @db.VarChar(30)
+  userId      String   @db.VarChar(30)
+  permission  String   @db.VarChar(80)
+  grantedById String?  @db.VarChar(30)
+  note        String?  @db.VarChar(500)
+  createdAt   DateTime @default(now())
+
+  user      User  @relation("UserAdminPermissions", fields: [userId], references: [id], onDelete: Cascade)
+  grantedBy User? @relation("AdminPermissionGranter", fields: [grantedById], references: [id], onDelete: SetNull)
+
+  @@unique([userId, permission])
+  @@index([userId])
+  @@index([permission])
 }
 
 model SellerProfile {
