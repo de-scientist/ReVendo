@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { execSync } from 'node:child_process';
+import net from 'node:net';
 import { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import {
@@ -25,11 +26,39 @@ import { RedisService } from '../src/queue/redis.service';
 
 jest.setTimeout(120_000);
 
-function wslRedis(action: 'start' | 'stop'): void {
-  execSync(`wsl -d Ubuntu-24.04 -u root -- service redis-server ${action}`, {
-    stdio: 'pipe',
-    timeout: 20_000,
+const WSL_DISTRO = process.env.REDIS_TEST_WSL_DISTRO ?? 'Ubuntu-24.04';
+const USE_WSL_REDIS =
+  process.platform === 'win32' && process.env.REDIS_TEST_EXTERNAL !== 'true';
+
+function isTcpPortOpen(host: string, port: number, timeoutMs = 1500): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = net.createConnection({ host, port });
+    const done = (ok: boolean) => {
+      socket.removeAllListeners();
+      socket.destroy();
+      resolve(ok);
+    };
+    socket.setTimeout(timeoutMs);
+    socket.once('connect', () => done(true));
+    socket.once('timeout', () => done(false));
+    socket.once('error', () => done(false));
   });
+}
+
+function wslRedis(action: 'start' | 'stop'): void {
+  if (!USE_WSL_REDIS) return;
+  try {
+    execSync(`wsl -d ${WSL_DISTRO} -u root -- service redis-server ${action}`, {
+      stdio: 'pipe',
+      timeout: 45_000,
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    throw new Error(
+      `[Redis Test Environment] Failed to ${action} redis-server in WSL distro "${WSL_DISTRO}": ${msg}. ` +
+        `Ensure WSL2 Redis is installed or set REDIS_URL and REDIS_TEST_EXTERNAL=true.`,
+    );
+  }
 }
 
 async function waitUntil(
@@ -66,7 +95,19 @@ describe('Phase 6.9-R Live Redis, BullMQ, Outbox & Recovery Integration', () => 
   let buyerUserId: string;
 
   beforeAll(async () => {
-    wslRedis('start');
+    const redisHost = process.env.REDIS_HOST ?? '127.0.0.1';
+    const redisPort = Number(process.env.REDIS_PORT ?? 6379);
+    const alreadyReachable = await isTcpPortOpen(redisHost, redisPort);
+    if (!alreadyReachable) {
+      if (USE_WSL_REDIS) {
+        wslRedis('start');
+      } else {
+        throw new Error(
+          `[Redis Test Environment] Redis is not reachable at ${redisHost}:${redisPort}. ` +
+            `Start Redis before running phase6-9r-redis-bullmq.integration.spec.ts.`,
+        );
+      }
+    }
 
     process.env.REDIS_URL = process.env.REDIS_URL ?? 'redis://127.0.0.1:6379';
     process.env.REDIS_REQUIRED = 'true';

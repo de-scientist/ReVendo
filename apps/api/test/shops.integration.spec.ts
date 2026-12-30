@@ -452,7 +452,9 @@ describe('Phase 3.2 Vendor Shop Architecture (PostgreSQL + HTTP)', () => {
       expect(publish2.status).toBe(200);
 
       // Public discovery: filter by county, search, and check detail + products placeholder
-      const listNairobi = await fetch(`${baseUrl}/shops?county=nairobi&sort=name_asc`);
+      const listNairobi = await fetch(
+        `${baseUrl}/shops?county=nairobi&search=${encodeURIComponent(shop1.name)}&sort=name_asc`,
+      );
       expect(listNairobi.status).toBe(200);
       const nairobiData = PublicShopListResponseSchema.parse(await listNairobi.json());
       expect(nairobiData.data.some((s) => s.slug === shop1.slug)).toBe(true);
