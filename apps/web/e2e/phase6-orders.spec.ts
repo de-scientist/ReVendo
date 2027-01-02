@@ -404,7 +404,7 @@ test.describe('ReVendo Phase 6.4 Multi-Vendor Checkout & Orders E2E', () => {
       await expect(pageV1).not.toHaveURL(/\/login/);
 
       await pageV1.goto('/vendor/orders');
-      await expect(pageV1.getByText(/Vendor Orders \(Read-Only\)/i)).toBeVisible();
+      await expect(pageV1.getByRole('heading', { name: /Vendor Orders & Fulfillment/i })).toBeVisible();
       // Vendor 1 sees their own order item SKU, never Vendor 2's SKU
       await expect(pageV1.getByText(new RegExp(`E2E-O1-${suffix}`)).first()).toBeVisible();
       await expect(pageV1.getByText(new RegExp(`E2E-O2-${suffix}`))).toHaveCount(0);

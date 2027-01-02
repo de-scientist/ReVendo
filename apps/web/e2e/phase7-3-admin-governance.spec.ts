@@ -44,7 +44,11 @@ async function apiLogin(
   email: string,
   password: string,
 ) {
+  const csrfRes = await request.get('/api/v1/auth/csrf');
+  expect(csrfRes.ok()).toBeTruthy();
+  const { csrfToken } = (await csrfRes.json()) as { csrfToken: string };
   const res = await request.post('/api/v1/auth/login', {
+    headers: { 'x-csrf-token': csrfToken },
     data: { email, password },
   });
   expect(res.ok()).toBeTruthy();
