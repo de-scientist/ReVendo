@@ -3,5 +3,6 @@ module.exports = {
   rootDir: 'src',
   testRegex: '.*\\.spec\\.ts$',
   transform: { '^.+\\.(t|j)s$': ['ts-jest', { tsconfig: 'tsconfig.json' }] },
+  moduleNameMapper: { '^@revendo/contracts$': '<rootDir>/../../../packages/contracts/src/index.ts' },
   testEnvironment: 'node',
 };

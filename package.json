@@ -7,7 +7,7 @@
   "scripts": {
     "dev:web": "npm run dev --workspace @revendo/web",
     "dev:api": "npm run start:dev --workspace @revendo/api",
-    "build": "npm run build --workspaces --if-present",
+    "build": "npm run build --workspace @revendo/contracts && npm run build --workspace @revendo/api && npm run build --workspace @revendo/web",
     "lint": "npm run lint --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
