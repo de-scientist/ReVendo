@@ -9,6 +9,11 @@ import { AppEnv, resolveCorsOrigins } from './config/env';
  * Shared HTTP pipeline configuration used by both runtime bootstrap and integration tests.
  */
 export function configureHttpApp(app: INestApplication, env: AppEnv): void {
+  if (env.NODE_ENV === 'production') {
+    const httpAdapter = app.getHttpAdapter();
+    const instance = httpAdapter?.getInstance?.() as { set?: (key: string, val: unknown) => void } | undefined;
+    instance?.set?.('trust proxy', 1);
+  }
   app.setGlobalPrefix('api/v1');
   app.enableShutdownHooks();
   app.use(correlationMiddleware);

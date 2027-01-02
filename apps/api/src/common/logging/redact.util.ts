@@ -8,6 +8,9 @@ const SENSITIVE_PATTERNS = [
   /daraja/i,
   /mpesa_sandbox_/i,
   /cloudinary.*secret/i,
+  /api_?key/i,
+  /private_?key/i,
+  /smtp_/i,
 ];
 
 const POSTGRES_URL_PATTERN = /postgres(?:ql)?:\/\/[^\s'"]+/gi;

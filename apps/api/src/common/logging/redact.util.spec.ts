@@ -34,4 +34,19 @@ describe('redactSensitive', () => {
     expect(out.message).toBe('Connection failed to postgresql://[redacted]');
     expect(out.message).not.toContain('supersecret');
   });
+
+  it('redacts CSRF, upload, API key, and SMTP credential keys', () => {
+    const out = redactSensitive({
+      'x-csrf-token': 'csrf_val',
+      'x-upload-token': 'up_val',
+      apiKey: 'key_val',
+      smtp_password: 'smtp_val',
+    });
+    expect(out).toEqual({
+      'x-csrf-token': '[redacted]',
+      'x-upload-token': '[redacted]',
+      apiKey: '[redacted]',
+      smtp_password: '[redacted]',
+    });
+  });
 });
