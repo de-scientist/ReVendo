@@ -7,10 +7,24 @@ import { CsrfGuard } from './csrf.guard';
 import { CsrfService } from './csrf.service';
 
 function makeEnv(overrides: Partial<Record<string, string>> = {}): AppEnv {
+  const prodDefaults =
+    overrides.NODE_ENV === 'production'
+      ? {
+          DATABASE_URL: 'postgresql://revendo:prod-secret-pass@db.internal:5432/revendo',
+          WEB_ORIGIN: 'https://revendo.co.ke',
+          REDIS_URL: 'rediss://:redis-pass@redis.internal:6379',
+          SMTP_HOST: 'smtp.provider.example',
+          SMTP_PORT: '587',
+          CLOUDINARY_CLOUD_NAME: 'revendo-prod',
+          CLOUDINARY_API_KEY: 'key',
+          CLOUDINARY_API_SECRET: 'secret',
+        }
+      : {};
   return loadEnv({
     DATABASE_URL: 'postgresql://revendo:revendo_local_only@localhost:5432/revendo',
     SESSION_SECRET: 's'.repeat(32),
     WEB_ORIGIN: 'http://localhost:3000',
+    ...prodDefaults,
     ...overrides,
   } as NodeJS.ProcessEnv);
 }
