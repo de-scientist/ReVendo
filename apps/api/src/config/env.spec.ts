@@ -145,16 +145,16 @@ describe('Phase 2.2 auth & CORS env guards', () => {
     });
 
     it('rejects missing REDIS_URL/REDIS_HOST in production when REDIS_REQUIRED is enabled', () => {
-      const { REDIS_URL: _r, ...withoutRedis } = VALID_PROD;
-      expect(() => loadEnv(withoutRedis as NodeJS.ProcessEnv)).toThrow(/REDIS_URL/);
+      const withoutRedis = { ...VALID_PROD, REDIS_URL: undefined };
+      expect(() => loadEnv(withoutRedis as unknown as NodeJS.ProcessEnv)).toThrow(/REDIS_URL/);
     });
 
     it('rejects missing SMTP_HOST or CLOUDINARY credentials in production', () => {
-      const { SMTP_HOST: _s, ...withoutSmtp } = VALID_PROD;
-      expect(() => loadEnv(withoutSmtp as NodeJS.ProcessEnv)).toThrow(/SMTP_HOST/);
+      const withoutSmtp = { ...VALID_PROD, SMTP_HOST: undefined };
+      expect(() => loadEnv(withoutSmtp as unknown as NodeJS.ProcessEnv)).toThrow(/SMTP_HOST/);
 
-      const { CLOUDINARY_API_SECRET: _c, ...withoutCloud } = VALID_PROD;
-      expect(() => loadEnv(withoutCloud as NodeJS.ProcessEnv)).toThrow(/CLOUDINARY/);
+      const withoutCloud = { ...VALID_PROD, CLOUDINARY_API_SECRET: undefined };
+      expect(() => loadEnv(withoutCloud as unknown as NodeJS.ProcessEnv)).toThrow(/CLOUDINARY/);
     });
 
     it('rejects default local dev DATABASE_URL password in production', () => {
