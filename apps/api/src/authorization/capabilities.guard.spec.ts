@@ -235,4 +235,115 @@ describe('CapabilitiesGuard', () => {
       ),
     ).toBe(true);
   });
+
+  it('enforces read-only, governance, finance, and revoked permission boundaries for SCOPED admins', () => {
+    jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+
+    @RequireCapabilities('ADMIN')
+    class GranularController {
+      @RequireAdminPermissions('ADMIN_PLATFORM_READ')
+      readPlatform() {}
+
+      @RequireAdminPermissions('ADMIN_ACCOUNT_MANAGE')
+      manageAccount() {}
+
+      @RequireAdminPermissions('ADMIN_FINANCE_PREPARE')
+      prepareSettlement() {}
+
+      @RequireAdminPermissions('ADMIN_FINANCE_APPROVE')
+      approveSettlement() {}
+
+      @RequireAdminPermissions('ADMIN_PERMISSION_MANAGE')
+      managePermissions() {}
+    }
+
+    const readOnlyAdmin: PublicUser = {
+      ...makeUser(['BUYER', 'ADMIN']),
+      role: 'ADMIN',
+      adminPermissionScope: 'SCOPED',
+      adminPermissions: ['ADMIN_PLATFORM_READ', 'ADMIN_AUDIT_READ'],
+    };
+
+    const governanceAdmin: PublicUser = {
+      ...makeUser(['BUYER', 'ADMIN']),
+      role: 'ADMIN',
+      adminPermissionScope: 'SCOPED',
+      adminPermissions: ['ADMIN_ACCOUNT_READ', 'ADMIN_ACCOUNT_MANAGE', 'ADMIN_VENDOR_REVIEW'],
+    };
+
+    const financePreparer: PublicUser = {
+      ...makeUser(['BUYER', 'ADMIN']),
+      role: 'ADMIN',
+      adminPermissionScope: 'SCOPED',
+      adminPermissions: ['ADMIN_FINANCE_READ', 'ADMIN_FINANCE_PREPARE'],
+    };
+
+    // Read-only can read platform, cannot manage accounts or finance
+    expect(
+      guard.canActivate(
+        makeContext(GranularController, GranularController.prototype.readPlatform, {
+          sessionId: 's_ro',
+          user: readOnlyAdmin,
+        }),
+      ),
+    ).toBe(true);
+    expect(() =>
+      guard.canActivate(
+        makeContext(GranularController, GranularController.prototype.manageAccount, {
+          sessionId: 's_ro',
+          user: readOnlyAdmin,
+        }),
+      ),
+    ).toThrow(ForbiddenException);
+
+    // Governance admin can manage accounts, cannot approve finance or manage permissions
+    expect(
+      guard.canActivate(
+        makeContext(GranularController, GranularController.prototype.manageAccount, {
+          sessionId: 's_gov',
+          user: governanceAdmin,
+        }),
+      ),
+    ).toBe(true);
+    expect(() =>
+      guard.canActivate(
+        makeContext(GranularController, GranularController.prototype.managePermissions, {
+          sessionId: 's_gov',
+          user: governanceAdmin,
+        }),
+      ),
+    ).toThrow(ForbiddenException);
+
+    // Finance preparer can prepare, cannot approve (maker/checker separation)
+    expect(
+      guard.canActivate(
+        makeContext(GranularController, GranularController.prototype.prepareSettlement, {
+          sessionId: 's_fin',
+          user: financePreparer,
+        }),
+      ),
+    ).toBe(true);
+    expect(() =>
+      guard.canActivate(
+        makeContext(GranularController, GranularController.prototype.approveSettlement, {
+          sessionId: 's_fin',
+          user: financePreparer,
+        }),
+      ),
+    ).toThrow(ForbiddenException);
+
+    // Revoked permission enforcement (immediate effect when DB-backed session returns updated grants)
+    const revokedAdmin: PublicUser = {
+      ...financePreparer,
+      adminPermissions: ['ADMIN_FINANCE_READ'],
+    };
+    expect(() =>
+      guard.canActivate(
+        makeContext(GranularController, GranularController.prototype.prepareSettlement, {
+          sessionId: 's_fin',
+          user: revokedAdmin,
+        }),
+      ),
+    ).toThrow(ForbiddenException);
+  });
 });
