@@ -109,4 +109,67 @@ describe('Phase 2.2 auth & CORS env guards', () => {
       loadEnv({ ...BASE, NODE_ENV: 'production', EMAIL_PROVIDER: 'development' } as NodeJS.ProcessEnv),
     ).toThrow(/EMAIL_PROVIDER/);
   });
+
+  describe('Phase 7.4 production hardening guards', () => {
+    const VALID_PROD = {
+      NODE_ENV: 'production',
+      WEB_ORIGIN: 'https://revendo.co.ke',
+      DATABASE_URL: 'postgresql://revendo_app:prod-strong-pass@db.internal:5432/revendo_prod',
+      REDIS_URL: 'rediss://:redis-pass@redis.internal:6379',
+      SESSION_SECRET: 'prod-session-secret-with-at-least-32-chars',
+      EMAIL_PROVIDER: 'smtp',
+      SMTP_HOST: 'smtp.provider.example',
+      SMTP_PORT: '587',
+      MEDIA_STORAGE_PROVIDER: 'cloudinary',
+      CLOUDINARY_CLOUD_NAME: 'revendo-prod',
+      CLOUDINARY_API_KEY: 'prod-api-key',
+      CLOUDINARY_API_SECRET: 'prod-api-secret',
+    };
+
+    it('accepts a valid non-live production configuration with live financial flags disabled', () => {
+      const env = loadEnv(VALID_PROD as NodeJS.ProcessEnv);
+      expect(env.NODE_ENV).toBe('production');
+      expect(env.PAYMENTS_LIVE_ENABLED).toBe(false);
+      expect(env.REFUNDS_LIVE_ENABLED).toBe(false);
+      expect(env.PAYOUTS_LIVE_ENABLED).toBe(false);
+      expect(env.PROCESS_ROLE).toBe('all');
+    });
+
+    it('rejects localhost or http WEB_ORIGIN in production', () => {
+      expect(() =>
+        loadEnv({ ...VALID_PROD, WEB_ORIGIN: 'http://localhost:3000' } as NodeJS.ProcessEnv),
+      ).toThrow(/WEB_ORIGIN/);
+      expect(() =>
+        loadEnv({ ...VALID_PROD, WEB_ORIGIN: 'http://revendo.co.ke' } as NodeJS.ProcessEnv),
+      ).toThrow(/WEB_ORIGIN/);
+    });
+
+    it('rejects missing REDIS_URL/REDIS_HOST in production when REDIS_REQUIRED is enabled', () => {
+      const { REDIS_URL: _r, ...withoutRedis } = VALID_PROD;
+      expect(() => loadEnv(withoutRedis as NodeJS.ProcessEnv)).toThrow(/REDIS_URL/);
+    });
+
+    it('rejects missing SMTP_HOST or CLOUDINARY credentials in production', () => {
+      const { SMTP_HOST: _s, ...withoutSmtp } = VALID_PROD;
+      expect(() => loadEnv(withoutSmtp as NodeJS.ProcessEnv)).toThrow(/SMTP_HOST/);
+
+      const { CLOUDINARY_API_SECRET: _c, ...withoutCloud } = VALID_PROD;
+      expect(() => loadEnv(withoutCloud as NodeJS.ProcessEnv)).toThrow(/CLOUDINARY/);
+    });
+
+    it('rejects default local dev DATABASE_URL password in production', () => {
+      expect(() =>
+        loadEnv({ ...VALID_PROD, DATABASE_URL: BASE.DATABASE_URL } as NodeJS.ProcessEnv),
+      ).toThrow(/DATABASE_URL/);
+    });
+
+    it('rejects REFUNDS_LIVE_ENABLED=true and PAYOUTS_LIVE_ENABLED=true unconditionally', () => {
+      expect(() =>
+        loadEnv({ ...VALID_PROD, REFUNDS_LIVE_ENABLED: 'true' } as NodeJS.ProcessEnv),
+      ).toThrow(/REFUNDS_LIVE_ENABLED/);
+      expect(() =>
+        loadEnv({ ...VALID_PROD, PAYOUTS_LIVE_ENABLED: 'true' } as NodeJS.ProcessEnv),
+      ).toThrow(/PAYOUTS_LIVE_ENABLED/);
+    });
+  });
 });

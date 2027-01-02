@@ -30,7 +30,8 @@ const EnvSchema = z
     REDIS_KEY_PREFIX: z.string().trim().min(1).max(64).default('revendo'),
     REDIS_REQUIRED: BoolString.optional(),
 
-    // Phase 6.9: Background workers, outbox, reconciliation & SLA monitoring
+    // Phase 6.9 / 7.4: Background workers, outbox, reconciliation & SLA monitoring
+    PROCESS_ROLE: z.enum(['all', 'api', 'worker']).default('all'),
     WORKERS_ENABLED: BoolString.optional(),
     WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(50).default(5),
     QUEUE_JOB_TIMEOUT_MS: z.coerce.number().int().min(1000).max(300000).default(30000),
@@ -149,10 +150,10 @@ const EnvSchema = z
         path: ['REDIS_URL'],
       });
     }
-    if (env.NODE_ENV === 'production' && env.REDIS_REQUIRED === true && !env.REDIS_URL && !env.REDIS_HOST) {
+    if (env.NODE_ENV === 'production' && env.REDIS_REQUIRED !== false && !env.REDIS_URL && !env.REDIS_HOST) {
       ctx.addIssue({
         code: 'custom',
-        message: 'Production requires explicit REDIS_URL or REDIS_HOST configuration when REDIS_REQUIRED=true',
+        message: 'Production requires explicit REDIS_URL or REDIS_HOST configuration when REDIS_REQUIRED is enabled',
         path: ['REDIS_URL'],
       });
     }
@@ -200,6 +201,20 @@ const EnvSchema = z
     }
     // Production must never start with live payments unless every gate is satisfied.
     if (env.NODE_ENV === 'production') {
+      if (!/^https:\/\//i.test(env.WEB_ORIGIN) || /localhost|127\.0\.0\.1/i.test(env.WEB_ORIGIN)) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'WEB_ORIGIN must be an explicit https:// origin (not localhost) in production',
+          path: ['WEB_ORIGIN'],
+        });
+      }
+      if (env.DATABASE_URL.includes('revendo_local_only')) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'DATABASE_URL cannot use the local development default password in production',
+          path: ['DATABASE_URL'],
+        });
+      }
       if (env.COOKIE_SECURE === false) {
         ctx.addIssue({
           code: 'custom',
@@ -208,11 +223,11 @@ const EnvSchema = z
         });
       }
       if (env.PAYMENTS_LIVE_ENABLED === true) {
-        if (env.PAYMENTS_ENABLED !== true) {
+        if (env.PAYMENTS_ENABLED !== true || env.PAYMENT_PRODUCTION_AUTHORIZED !== true) {
           ctx.addIssue({
             code: 'custom',
-            message: 'PAYMENTS_LIVE_ENABLED requires PAYMENTS_ENABLED=true',
-            path: ['PAYMENTS_ENABLED'],
+            message: 'PAYMENTS_LIVE_ENABLED requires PAYMENTS_ENABLED=true and PAYMENT_PRODUCTION_AUTHORIZED=true',
+            path: ['PAYMENTS_LIVE_ENABLED'],
           });
         }
         if (env.DARAJA_ENVIRONMENT !== 'production') {
@@ -220,6 +235,13 @@ const EnvSchema = z
             code: 'custom',
             message: 'Live payments require DARAJA_ENVIRONMENT=production',
             path: ['DARAJA_ENVIRONMENT'],
+          });
+        }
+        if (!env.DARAJA_CALLBACK_URL || !/^https:\/\//i.test(env.DARAJA_CALLBACK_URL)) {
+          ctx.addIssue({
+            code: 'custom',
+            message: 'DARAJA_CALLBACK_URL must be an explicit https:// URL for live payments',
+            path: ['DARAJA_CALLBACK_URL'],
           });
         }
         for (const key of ['DARAJA_CONSUMER_KEY', 'DARAJA_CONSUMER_SECRET', 'DARAJA_SHORTCODE', 'DARAJA_PASSKEY'] as const) {
@@ -248,11 +270,23 @@ const EnvSchema = z
           message: 'EMAIL_PROVIDER cannot be test or development in production',
           path: ['EMAIL_PROVIDER'],
         });
+      } else if (!env.SMTP_HOST || !env.SMTP_PORT) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'SMTP_HOST and SMTP_PORT are required when EMAIL_PROVIDER=smtp in production',
+          path: ['SMTP_HOST'],
+        });
       }
       if (env.MEDIA_STORAGE_PROVIDER === 'local') {
         ctx.addIssue({
           code: 'custom',
           message: 'MEDIA_STORAGE_PROVIDER cannot be local in production',
+          path: ['MEDIA_STORAGE_PROVIDER'],
+        });
+      } else if (!env.CLOUDINARY_CLOUD_NAME || !env.CLOUDINARY_API_KEY || !env.CLOUDINARY_API_SECRET) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET are required in production',
           path: ['MEDIA_STORAGE_PROVIDER'],
         });
       }
