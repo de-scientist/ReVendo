@@ -97,4 +97,35 @@ describe('HealthController + HealthService', () => {
     expect(serialized).not.toContain('db.internal');
     expect(serialized).not.toContain('postgresql://');
   });
+
+  it('reports readiness as unhealthy (503) when Redis is required and unavailable without leaking Redis credentials', async () => {
+    const prisma = createMockPrisma(async () => [{ '?column?': 1 }]);
+    const redisService = {
+      ping: jest.fn(async () => ({
+        status: 'error' as const,
+        error: 'Connection failed to redis://:super_secret@redis.internal:6379',
+      })),
+    };
+    const queueService = { isInitialized: jest.fn(() => false) };
+    const env = { NODE_ENV: 'production', REDIS_REQUIRED: true };
+
+    const controller = new HealthController(
+      new HealthService(prisma, redisService as never, queueService as never, env as never),
+    );
+    const res = createMockResponse();
+
+    const body = await controller.getReadiness(res as unknown as Response);
+
+    expect(res.status).toHaveBeenCalledWith(HttpStatus.SERVICE_UNAVAILABLE);
+    expect(body.status).toBe('error');
+    expect(body.checks).toEqual({
+      application: 'ok',
+      database: 'ok',
+      redis: 'error',
+      queues: 'error',
+    });
+    const serialized = JSON.stringify(body);
+    expect(serialized).not.toContain('super_secret');
+    expect(serialized).not.toContain('redis.internal');
+  });
 });

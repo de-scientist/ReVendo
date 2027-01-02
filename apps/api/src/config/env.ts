@@ -459,5 +459,11 @@ export function resolveWorkersEnabled(env: AppEnv): boolean {
   if (env.WORKERS_ENABLED !== undefined) {
     return env.WORKERS_ENABLED;
   }
+  if (env.PROCESS_ROLE === 'api') {
+    return false;
+  }
+  if (env.PROCESS_ROLE === 'worker') {
+    return true;
+  }
   return env.NODE_ENV === 'production';
 }
