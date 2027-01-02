@@ -127,3 +127,38 @@ npm run test:e2e --workspace @revendo/web
 1. **Legacy Admin Migration**: Migrate existing `UNSCOPED_LEGACY` `ADMIN` accounts to explicit `SCOPED` least-privilege roles prior to production launch.
 2. **Accounting Validation**: Complete independent accounting sign-off on payment capture journal mappings before enabling live payments/payouts.
 3. **Production Redis**: Provision managed Redis for BullMQ workers before enabling background SLA/reconciliation automation in production.
+
+## 14. Phase 7.3-R Release Closure & Runtime Verification
+
+### 14.1 Runtime & Workspace Configuration
+- **Node / npm**: Verified on `v24.21.0` / `npm 11.19.0` (repository `engines`: `node >=22.0.0`, CI `node-version: 22`).
+- **Root Cause & Fix**: `@revendo/contracts` previously pointed `"main"` to `./src/index.ts` with no `"build"` script, causing `node dist/main.js` to fail with `ERR_MODULE_NOT_FOUND` on extensionless TypeScript imports under Node 24; `tsx watch` (`esbuild`) also omitted `emitDecoratorMetadata` required by `OutboxService`.
+- **Resolution**:
+  - Added `"build": "tsc -p tsconfig.json"`, `"main": "./dist/index.js"`, `"types": "./src/index.ts"`, and `"exports"` to `packages/contracts/package.json`.
+  - Ordered root `npm run build` to build `@revendo/contracts` before `@revendo/api` and `@revendo/web`.
+  - Added `@revendo/contracts` source `moduleNameMapper` / `resolve.alias` in Jest and Vitest configs so unit/integration tests work pre-build in CI.
+- **Supported Local Startup**:
+  - Build: `npm run build`
+  - API (compiled `tsc` output with `emitDecoratorMetadata: true`): `node --env-file=.env apps/api/dist/main.js` (listens on `0.0.0.0:3001`)
+  - Frontend: `npm run start --workspace @revendo/web` (listens on `http://localhost:3000`)
+
+### 14.2 Infrastructure & Readiness
+- **PostgreSQL**: Verified on `127.0.0.1:5432` (`revendo_phase13_test`); all 19 Prisma migrations applied and up to date (`20261231120000_phase7_3_granular_admin_permissions` verified).
+- **Redis & BullMQ**: Verified WSL2 `Ubuntu-24.04` Redis 7.0.15 bound to `127.0.0.1:6379` / `[::1]:6379` (note: WSL2 auto-terminates when no foreground WSL process is running, so a keepalive WSL session is required during local Windows runs).
+- **API Readiness (`/api/v1/health/ready`)**: `application: "ok"`, `database: "ok"`, `redis: "ok"`, `queues: "ok"`.
+- **Live Financial Flags**: `PAYMENTS_LIVE_ENABLED=false`, `REFUNDS_LIVE_ENABLED=false`, `PAYOUTS_LIVE_ENABLED=false` maintained throughout.
+
+### 14.3 Verification Results
+- `npm run typecheck`: Passed (`@revendo/api`, `@revendo/web`, `@revendo/contracts`).
+- `npm run lint`: Passed (`@revendo/api`, `@revendo/web`, `@revendo/contracts`).
+- `npm run test`: Passed — `@revendo/api` (31 suites, 177 tests), `@revendo/web` (21 files, 45 tests), `@revendo/contracts` (11 suites, 105 tests).
+- `npm run test:integration`: Passed — 22 suites, 87 tests (including `phase6-9r-redis-bullmq.integration.spec.ts` covering all 9 queues, retries, backoff, dead-letter, outage/recovery, and `authorization`, `finance`, `payments`, `orders`, `returns-refunds-disputes`).
+- **Phase 7.3 Playwright (`e2e/phase7-3-admin-governance.spec.ts`)**: 3/3 passed (Journeys A–J, Journey K security/authorization, Journey L responsive/a11y across `390x844`, `375x812`, `768x1024`, `1366x768`, `1440x900`).
+- **Full E2E Suite (`npm run test:e2e --workspace @revendo/web`)**: 25/25 unique specs verified passing (22/25 in single back-to-back run due to `POST /auth/login` `ThrottlerGuard` 10/60s per-IP limit on `127.0.0.1`; the 3 rate-limit-affected specs passed 100% upon re-run after throttle window reset).
+- **E2E Fixes Applied**:
+  - `apps/web/e2e/phase6-orders.spec.ts`: Updated stale `/vendor/orders` heading assertion from `Vendor Orders (Read-Only)` to `Vendor Orders & Fulfillment` (matching Phase 7.2 UI).
+  - `apps/web/e2e/phase7-3-admin-governance.spec.ts`: Updated `apiLogin` helper to fetch `/api/v1/auth/csrf` and pass `x-csrf-token` when re-authenticating on an existing `APIRequestContext`.
+
+### 14.4 Production Prerequisites (Unchanged)
+- Local verification does not constitute production deployment verification.
+- Independent accounting sign-off on Phase 6.8 payment capture journal mappings, controlled migration of `UNSCOPED_LEGACY` admins to `SCOPED` permissions, and external payment/email provider approvals remain separate pre-production gates.
